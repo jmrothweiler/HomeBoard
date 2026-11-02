@@ -1,0 +1,151 @@
+package org.rothweiler.homeboard.ui
+
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.rothweiler.homeboard.core.CalEvent
+import org.rothweiler.homeboard.core.Dose
+import org.rothweiler.homeboard.core.DoseState
+import org.rothweiler.homeboard.core.DoseStatus
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+@Composable
+fun EventRow(vm: HomeViewModel, e: CalEvent, day: LocalDate, onClick: () -> Unit) {
+    val past = e.end < LocalDateTime.now() && !(e.allDay && e.overlaps(LocalDate.now()))
+    val cal = vm.calendarFor(e)
+    val whenText = when {
+        e.allDay -> "All day"
+        e.start < day.atStartOfDay() -> "until ${fmtTime(e.end.toLocalTime())}"
+        else -> fmtTime(e.start.toLocalTime())
+    }
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onClick).padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.width(5.dp).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(hexColor(cal?.color, HB.neutral)))
+        Text(whenText, color = if (past) HB.faint else HB.muted, modifier = Modifier.width(88.dp).padding(top = 2.dp))
+        Column(Modifier.weight(1f)) {
+            Text(e.title, fontSize = 19.sp, color = if (past) HB.faint else HB.text)
+            val sub = listOfNotNull(cal?.name, e.location).joinToString(" · ")
+            if (sub.isNotEmpty()) Text(sub, color = HB.faint, fontSize = 14.sp)
+        }
+    }
+}
+
+@Composable
+fun DoseRow(vm: HomeViewModel, d: Dose, showActions: Boolean = true) {
+    val m = vm.house.member(d.med.memberId)
+    ListRow {
+        Text(fmtSlot(d.slot), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.width(80.dp))
+        Column(Modifier.weight(1f)) {
+            Text(d.med.name, fontSize = 18.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                MemberTag(m)
+                d.med.dose?.let { Text(it, color = HB.muted, fontSize = 14.sp) }
+                if (d.status == DoseStatus.TAKEN && d.log != null) Text("at ${fmtTime(d.log.at.toLocalTime())}", color = HB.faint, fontSize = 14.sp)
+            }
+        }
+        StatusPill(d.status)
+        if (showActions) {
+            if (d.status in setOf(DoseStatus.DUE, DoseStatus.MISSED, DoseStatus.SNOOZED, DoseStatus.UPCOMING)) {
+                GoodButton("Taken") { vm.logDose(d, DoseState.TAKEN) }
+            } else {
+                TextButton(onClick = { vm.logDose(d, null) }) { Text("Undo", color = HB.accent) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TodayScreen(vm: HomeViewModel, wide: Boolean, go: (Screen) -> Unit, openEvent: (CalEvent) -> Unit, addEvent: (LocalDate) -> Unit) {
+    val now = vm.now
+    val today = now.toLocalDate()
+    val todays = vm.todayEvents.filter { it.overlaps(today) }
+    val tomorrows = vm.todayEvents.filter { it.overlaps(today.plusDays(1)) }
+    val openTodos = vm.todos.filter { !it.done }
+    val openGroc = vm.groceries.filter { !it.done }
+    val doses = vm.dosesToday()
+    val greet = when (now.hour) { in 0..11 -> "Good morning"; in 12..16 -> "Good afternoon"; else -> "Good evening" }
+
+    val left: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Section("Today", tint = HB.today, action = { TextButton(onClick = { addEvent(today) }) { Text("+ Event", color = HB.today) } }) {
+                if (todays.isEmpty()) Empty("Nothing on the calendar today.")
+                todays.forEachIndexed { i, e -> if (i > 0) Divider(); EventRow(vm, e, today) { openEvent(e) } }
+            }
+            Section("Tomorrow", tint = HB.calendar) {
+                if (tomorrows.isEmpty()) Empty("Nothing scheduled.")
+                tomorrows.forEachIndexed { i, e -> if (i > 0) Divider(); EventRow(vm, e, today.plusDays(1)) { openEvent(e) } }
+            }
+        }
+    }
+    val right: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (doses.isNotEmpty()) Section("Medications", tint = HB.meds, action = { TextButton(onClick = { go(Screen.MEDS) }) { Text("All", color = HB.meds) } }) {
+                doses.forEachIndexed { i, d -> if (i > 0) Divider(); DoseRow(vm, d) }
+            }
+            Section("To-Do", tint = HB.todo, action = { TextButton(onClick = { go(Screen.TODO) }) { Text("All (${openTodos.size})", color = HB.todo) } }) {
+                if (vm.listCal(ListKind.TODO) == null) Empty("No to-do list chosen yet. Open To-Do to set one up.")
+                else if (openTodos.isEmpty()) Empty("All caught up.")
+                openTodos.take(6).forEachIndexed { i, t -> if (i > 0) Divider(); TodoRow(vm, t, onEdit = { go(Screen.TODO) }) }
+            }
+            Section("Shopping", tint = HB.grocery, action = { TextButton(onClick = { go(Screen.GROCERY) }) { Text("Open list (${openGroc.size})", color = HB.grocery) } }) {
+                if (openGroc.isEmpty()) Empty("The list is empty.")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    openGroc.take(16).forEachIndexed { i, g -> ChipButton(g.summary, color = HB.rainbow[i % 5]) { go(Screen.GROCERY) } }
+                }
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column {
+            Text(greet, color = HB.muted, fontSize = 20.sp)
+            Text(fmtDate(today), style = androidx.compose.material3.MaterialTheme.typography.displaySmall)
+        }
+        if (wide) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(Modifier.weight(1.2f)) { left() }
+                Box(Modifier.weight(1f)) { right() }
+            }
+        } else {
+            left(); right()
+        }
+    }
+}
+
+/** Shown at the top of the screen when something can't sync. */
+@Composable
+fun ProblemBanner(text: String, onRetry: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HB.bad.copy(alpha = 0.15f)).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, color = HB.text, modifier = Modifier.weight(1f), fontSize = 15.sp)
+        TextButton(onClick = onRetry) { Text("Retry", color = HB.accent) }
+    }
+}

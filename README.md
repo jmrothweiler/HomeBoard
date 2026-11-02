@@ -1,0 +1,91 @@
+# HomeBoard for Android
+
+A household calendar, to-do list, grocery list and medication reminders. Everything
+is stored in your Nextcloud. The same app runs on the kitchen wall tablet and on
+everyone's phone, and every device stays in sync.
+
+## Where your data lives in Nextcloud
+
+| What | Stored as | Also visible in |
+|---|---|---|
+| Calendar events | Your Nextcloud calendars (CalDAV) | Nextcloud Calendar, phone calendar apps |
+| To-do list | A Nextcloud **Tasks** list | Nextcloud Tasks app |
+| Shopping list | Another Nextcloud **Tasks** list (store and aisle = tags) | Nextcloud Tasks app |
+| People, stores, medications, dose log, shopping history | `HomeBoard/house.json` in Files | Nextcloud Files |
+
+Nothing is stored only on a device, so a phone can be lost or replaced without losing anything.
+
+## Install
+
+1. On the phone or tablet, open the **Releases** page of this repository and download the newest
+   `HomeBoard-1.0.N.apk`.
+2. Tap the file. If Android asks, allow your browser to *install unknown apps*.
+3. Updates: download and install the newer APK over the old one. Your settings stay.
+
+## First-time setup (do this once, on one device)
+
+1. Open HomeBoard, enter your Nextcloud address and tap **Sign in with Nextcloud**. Approve
+   in the browser page that opens; HomeBoard receives its own app password automatically.
+2. **To-Do** tab → create a list (e.g. "HomeBoard To-Do"). **Shopping** tab → create "Shopping", then tap **+ Store** to add the shops you use.
+3. **Settings → Household** → add each person and pick a color.
+4. **Meds** tab → add medications with their times and days.
+
+## Sharing with the rest of the family
+
+Each person signs in with their own Nextcloud account. For them to see the same lists and medications,
+share these from the account that created them (in Nextcloud, with **Can edit**):
+
+- the **HomeBoard To-Do** and **Shopping** lists: Nextcloud Calendar or Tasks → list menu → *Share* → add the user,
+  tick *Can edit*;
+- the **HomeBoard** folder: Nextcloud Files → *Share* → add the user, *Can edit*;
+- any calendars you want on the wall display (read-only is fine).
+
+Then on their device: To-Do and Shopping tabs → pick the shared list. If their shared folder shows up under
+a different name (e.g. "HomeBoard (2)"), set it under **Settings → Lists → Shared data folder**.
+
+Tip: the wall tablet can use a separate "family" Nextcloud account that everything is shared with.
+
+## Calendar and shopping
+
+- **Calendar:** switch between **Month** and **Week** at the top. Each device remembers its choice. On the
+  tablet the week is a time grid; on a phone it's a day-by-day list.
+- **Shopping:** one shared list, split by store. Tap a store to see just its items (grouped by aisle), or
+  **All stores** to see everything grouped by store. Items can also be "Any store". Tap a selected store
+  again to rename or remove it; removing a store keeps its items as "Any store".
+
+## The wall tablet
+
+**Settings → This device → Wall display mode**:
+
+- the screen stays on, the system bars are hidden, and it returns to **Today** after 3 minutes untouched;
+- when any dose is due, a full-screen **Medication time** alert appears and chimes every 45 seconds
+  until someone taps **Taken**, **Snooze 10 min** or **Skip**;
+- the screen dims at night (default 10 pm – 6:30 am); a tap wakes it for two minutes.
+
+Recommended tablet settings: keep it plugged in, turn on Android's **App pinning** (Settings → Security)
+and pin HomeBoard, and allow *full-screen notifications* for HomeBoard if Android 14+ asks.
+
+## Phones
+
+**Settings → This device → Medication reminders on this phone for:** tick the people whose reminders this
+phone should show. Reminders arrive as notifications with **Taken / Snooze / Skip** buttons, repeat every
+15 minutes until handled, and disappear on every device once someone handles the dose. A dose not handled
+within 4 hours is marked **Missed**.
+
+If reminders arrive late: Android Settings → Apps → HomeBoard → Battery → **Unrestricted**.
+
+## What syncs when
+
+- The app refreshes from Nextcloud every 45 seconds while it is open, and after every change.
+- In the background, reminders are scheduled for exact times and the schedule is refreshed hourly.
+- Repeating events are shown correctly but can only be changed in your calendar app. Events created in
+  HomeBoard are single events and can be deleted from HomeBoard.
+
+## Building
+
+Every push to `main` builds a signed APK on GitHub Actions and publishes it as a release.
+The signing key is `signing/homeboard.jks`; its password is the repository secret `KEYSTORE_PASSWORD`.
+Keep a copy of that password somewhere safe — without it, future versions can't install over the current one.
+
+To build locally, open the project in Android Studio and press Run. `scripts/check-core.sh` runs the
+non-Android tests (iCalendar, CalDAV parsing, the shared house file and dose logic) with only a JDK.

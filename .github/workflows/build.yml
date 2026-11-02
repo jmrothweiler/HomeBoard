@@ -1,0 +1,58 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Prepare signing key
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          # The key file is in the repo (useless without its password); the password is a repository secret.
+          if [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "HOMEBOARD_KEYSTORE=$GITHUB_WORKSPACE/signing/homeboard.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No KEYSTORE_PASSWORD secret; the APK is signed with a temporary debug key and later versions won't install over it."
+          fi
+
+      - name: Test and build
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          HOMEBOARD_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: gradle --no-daemon testReleaseUnitTest assembleRelease
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk HomeBoard-1.0.${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HomeBoard-1.0.${{ github.run_number }}
+          path: HomeBoard-1.0.${{ github.run_number }}.apk
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.0.${{ github.run_number }}" "HomeBoard-1.0.${{ github.run_number }}.apk" \
+            --title "HomeBoard 1.0.${{ github.run_number }}" \
+            --notes "Install on each phone or tablet: open this page on the device, tap the .apk file, and allow installing from your browser if asked." \
+            --latest

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Calendar: purple page with colored days -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:strokeColor="#FF8B5CF6" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6,4.5h12a3,3 0,0 1,3,3v10.5a3,3 0,0 1,-3,3h-12a3,3 0,0 1,-3,-3v-10.5a3,3 0,0 1,3,-3z" />
+    <path android:fillColor="#FF8B5CF6" android:pathData="M3,7.5a3,3 0,0 1,3,-3h12a3,3 0,0 1,3,3V10H3z" />
+    <path android:fillColor="#FFFF7A3D" android:pathData="M6.7,12.5h1.6a0.7,0.7 0,0 1,0.7,0.7v1.2a0.7,0.7 0,0 1,-0.7,0.7h-1.6a0.7,0.7 0,0 1,-0.7,-0.7v-1.2a0.7,0.7 0,0 1,0.7,-0.7z" />
+    <path android:fillColor="#FF22B573" android:pathData="M11.2,12.5h1.6a0.7,0.7 0,0 1,0.7,0.7v1.2a0.7,0.7 0,0 1,-0.7,0.7h-1.6a0.7,0.7 0,0 1,-0.7,-0.7v-1.2a0.7,0.7 0,0 1,0.7,-0.7z" />
+    <path android:fillColor="#FFEC4899" android:pathData="M15.7,12.5h1.6a0.7,0.7 0,0 1,0.7,0.7v1.2a0.7,0.7 0,0 1,-0.7,0.7h-1.6a0.7,0.7 0,0 1,-0.7,-0.7v-1.2a0.7,0.7 0,0 1,0.7,-0.7z" />
+    <path android:fillColor="#FF2D9CDB" android:pathData="M6.7,16.5h1.6a0.7,0.7 0,0 1,0.7,0.7v1.2a0.7,0.7 0,0 1,-0.7,0.7h-1.6a0.7,0.7 0,0 1,-0.7,-0.7v-1.2a0.7,0.7 0,0 1,0.7,-0.7z" />
+</vector>

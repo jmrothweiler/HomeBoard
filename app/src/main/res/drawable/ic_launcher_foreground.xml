@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HomeBoard icon foreground: a house that is also a calendar (blue roof = calendar header,
+     colored day squares, the last one checked off). Drawn on a 108dp adaptive-icon canvas;
+     the group keeps it inside the 72dp area a launcher shows. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.95" android:scaleY="0.95" android:translateY="-1.5">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M54,27L80,49a2.5,2.5 0,0 1,-1.6,4.4H76V77a4,4 0,0 1,-4,4H36a4,4 0,0 1,-4,-4V53.4H29.6a2.5,2.5 0,0 1,-1.6,-4.4Z" />
+        <path android:fillColor="#FF2D9CDB" android:pathData="M54,27L80,49a2.5,2.5 0,0 1,-1.6,4.4H29.6a2.5,2.5 0,0 1,-1.6,-4.4Z" />
+        <path android:fillColor="#FFFF7A3D" android:pathData="M39,57h6a2,2 0,0 1,2,2v4a2,2 0,0 1,-2,2h-6a2,2 0,0 1,-2,-2v-4a2,2 0,0 1,2,-2z" />
+        <path android:fillColor="#FF22B573" android:pathData="M51,57h6a2,2 0,0 1,2,2v4a2,2 0,0 1,-2,2h-6a2,2 0,0 1,-2,-2v-4a2,2 0,0 1,2,-2z" />
+        <path android:fillColor="#FFEC4899" android:pathData="M63,57h6a2,2 0,0 1,2,2v4a2,2 0,0 1,-2,2h-6a2,2 0,0 1,-2,-2v-4a2,2 0,0 1,2,-2z" />
+        <path android:fillColor="#FF8B5CF6" android:pathData="M39,68h6a2,2 0,0 1,2,2v4a2,2 0,0 1,-2,2h-6a2,2 0,0 1,-2,-2v-4a2,2 0,0 1,2,-2z" />
+        <path android:fillColor="#FFFFC24B" android:pathData="M51,68h6a2,2 0,0 1,2,2v4a2,2 0,0 1,-2,2h-6a2,2 0,0 1,-2,-2v-4a2,2 0,0 1,2,-2z" />
+        <path android:strokeColor="#FF22B573" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:fillColor="#00000000" android:pathData="M62,72l2.6,2.6l5,-5.6" />
+    </group>
+</vector>

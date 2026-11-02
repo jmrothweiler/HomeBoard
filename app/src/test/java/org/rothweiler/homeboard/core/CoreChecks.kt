@@ -1,0 +1,360 @@
+package org.rothweiler.homeboard.core
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/**
+ * Checks for the non-Android code: iCalendar, WebDAV/CalDAV parsing and the
+ * shared house file. Run from JUnit (CoreTest) or directly via main().
+ */
+object CoreChecks {
+    private val CHI: ZoneId = ZoneId.of("America/Chicago")
+    private var count = 0
+
+    private fun check(cond: Boolean, msg: String) {
+        count++
+        if (!cond) throw AssertionError(msg)
+    }
+    private fun <T> eq(actual: T, expected: T, msg: String) = check(actual == expected, "$msg: expected <$expected> but was <$actual>")
+
+    fun runAll(): Int {
+        count = 0
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags()
+        return count
+    }
+
+    fun json() {
+        val src = """{"a": [1, 2.5, "x\"y\n", true, null], "b": {"c": -3}, "u": "é"}"""
+        val v = Json.parse(src).obj()
+        eq(v["a"].arr()[0], 1L, "int")
+        eq(v["a"].arr()[1], 2.5, "double")
+        eq(v["a"].arr()[2], "x\"y\n", "escapes")
+        eq(v["b"].obj()["c"], -3L, "negative")
+        eq(v.str("u"), "é", "unicode")
+        eq(Json.parse(Json.write(v)), v, "round trip")
+    }
+
+    fun ical() {
+        val text = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:1\r\nSUMMARY:Buy milk\\, eggs\\; bread and a very long line that will need to be fol\r\n ded when written\r\nCATEGORIES:Dairy,Mom\r\nX-THING;X-P=\"a:b\":keep me\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+        val cal = ICal.parse(text).single()
+        val t = cal.child("VTODO")!!
+        eq(t.text("SUMMARY"), "Buy milk, eggs; bread and a very long line that will need to be folded when written", "unfold+unescape")
+        eq(ICal.splitList(t.get("CATEGORIES")!!.value), listOf("Dairy", "Mom"), "categories")
+        eq(t.get("X-THING")!!.param("X-P"), "a:b", "quoted param")
+        val out = ICal.serialize(cal)
+        check(out.split("\r\n").all { it.toByteArray().size <= 75 }, "folded to 75 octets")
+        eq(ICal.parse(out).single().child("VTODO")!!.text("SUMMARY"), t.text("SUMMARY"), "serialize round trip")
+        check(out.contains("X-THING;X-P=\"a:b\":keep me"), "unknown props kept")
+
+        val utc = ICal.parseLine("DTSTART:20261102T150000Z")!!
+        eq(ICal.toLocal(utc, CHI)!!.time, LocalDateTime.of(2026, 11, 2, 9, 0), "UTC -> Chicago (CST)")
+        val tz = ICal.parseLine("DTSTART;TZID=Europe/Berlin:20260701T180000")!!
+        eq(ICal.toLocal(tz, CHI)!!.time, LocalDateTime.of(2026, 7, 1, 11, 0), "TZID conversion")
+        val d = ICal.parseLine("DTSTART;VALUE=DATE:20261231")!!
+        eq(ICal.toLocal(d, CHI), ICal.When(LocalDateTime.of(2026, 12, 31, 0, 0), true), "all-day date")
+        eq(ICal.duration("PT1H30M")?.toMinutes(), 90L, "duration")
+        eq(ICal.duration("P1W")?.toDays(), 7L, "week duration")
+    }
+
+    private val PRINCIPAL = """<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:s="http://sabredav.org/ns"><d:response><d:href>/remote.php/dav/</d:href>
+<d:propstat><d:prop><d:current-user-principal><d:href>/remote.php/dav/principals/users/jon%20r/</d:href></d:current-user-principal></d:prop>
+<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"""
+
+    private val HOME = """<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/remote.php/dav/principals/users/jon%20r/</d:href>
+<d:propstat><d:prop><cal:calendar-home-set><d:href>/remote.php/dav/calendars/jon%20r/</d:href></cal:calendar-home-set></d:prop>
+<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"""
+
+    private val CALS = """<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:x1="http://apple.com/ns/ical/">
+<d:response><d:href>/remote.php/dav/calendars/jon%20r/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+<d:response><d:href>/remote.php/dav/calendars/jon%20r/personal/</d:href><d:propstat><d:prop>
+ <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype><d:displayname>Personal</d:displayname><x1:calendar-color>#0082C9FF</x1:calendar-color>
+ <cs:getctag>http://sabre.io/ns/sync/12</cs:getctag>
+ <cal:supported-calendar-component-set><cal:comp name="VEVENT"/></cal:supported-calendar-component-set>
+ <d:current-user-privilege-set><d:privilege><d:read/></d:privilege><d:privilege><d:write/></d:privilege></d:current-user-privilege-set>
+</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+<d:response><d:href>/remote.php/dav/calendars/jon%20r/groceries/</d:href><d:propstat><d:prop>
+ <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype><d:displayname>Groceries</d:displayname>
+ <cal:supported-calendar-component-set><cal:comp name="VTODO"/></cal:supported-calendar-component-set>
+ <d:current-user-privilege-set><d:privilege><d:read/></d:privilege><d:privilege><d:write-content/></d:privilege></d:current-user-privilege-set>
+</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+<d:propstat><d:prop><x1:calendar-color/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat></d:response>
+<d:response><d:href>/remote.php/dav/calendars/jon%20r/holidays_shared_by_mom/</d:href><d:propstat><d:prop>
+ <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype><d:displayname>Holidays (Mom)</d:displayname>
+ <cal:supported-calendar-component-set><cal:comp name="VEVENT"/><cal:comp name="VTODO"/></cal:supported-calendar-component-set>
+ <d:current-user-privilege-set><d:privilege><d:read/></d:privilege></d:current-user-privilege-set>
+</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+<d:response><d:href>/remote.php/dav/calendars/jon%20r/inbox/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><cal:schedule-inbox/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+</d:multistatus>"""
+
+    // What Nextcloud returns for an expanded weekly event plus a timed one and an all-day one.
+    private val EVENTS = """<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+<d:response><d:href>/remote.php/dav/calendars/jon%20r/personal/piano.ics</d:href><d:propstat><d:prop><d:getetag>"e1"</d:getetag>
+<cal:calendar-data>BEGIN:VCALENDAR&#13;
+VERSION:2.0&#13;
+BEGIN:VEVENT&#13;
+UID:piano&#13;
+DTSTART:20261103T220000Z&#13;
+DTEND:20261103T230000Z&#13;
+RECURRENCE-ID:20261103T220000Z&#13;
+SUMMARY:Piano lesson&#13;
+LOCATION:Music school&#13;
+END:VEVENT&#13;
+BEGIN:VEVENT&#13;
+UID:piano&#13;
+DTSTART:20261110T220000Z&#13;
+DTEND:20261110T230000Z&#13;
+RECURRENCE-ID:20261110T220000Z&#13;
+SUMMARY:Piano lesson&#13;
+END:VEVENT&#13;
+END:VCALENDAR&#13;
+</cal:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+<d:response><d:href>/remote.php/dav/calendars/jon%20r/personal/trip.ics</d:href><d:propstat><d:prop><d:getetag>"e2"</d:getetag>
+<cal:calendar-data><![CDATA[BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:trip
+DTSTART;VALUE=DATE:20261105
+DTEND;VALUE=DATE:20261108
+SUMMARY:Grandma visiting
+END:VEVENT
+END:VCALENDAR
+]]></cal:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+<d:response><d:href>/remote.php/dav/calendars/jon%20r/personal/dentist.ics</d:href><d:propstat><d:prop><d:getetag>"e3"</d:getetag>
+<cal:calendar-data>BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:dentist
+DTSTART:20261104T150000Z
+DURATION:PT45M
+SUMMARY:Dentist
+END:VEVENT
+END:VCALENDAR
+</cal:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+</d:multistatus>"""
+
+    private val TASKS = """<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+<d:response><d:href>/remote.php/dav/calendars/jon%20r/groceries/milk.ics</d:href><d:propstat><d:prop><d:getetag>"t1"</d:getetag>
+<cal:calendar-data>BEGIN:VCALENDAR
+PRODID:-//Nextcloud Tasks v0.16
+BEGIN:VTODO
+UID:milk
+SUMMARY:Milk
+CATEGORIES:Dairy
+STATUS:NEEDS-ACTION
+X-APPLE-SORT-ORDER:12
+END:VTODO
+END:VCALENDAR
+</cal:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+<d:response><d:href>/remote.php/dav/calendars/jon%20r/groceries/eggs.ics</d:href><d:propstat><d:prop><d:getetag>"t2"</d:getetag>
+<cal:calendar-data>BEGIN:VCALENDAR
+BEGIN:VTODO
+UID:eggs
+SUMMARY:Eggs
+STATUS:COMPLETED
+COMPLETED:20261101T120000Z
+DUE;VALUE=DATE:20261103
+END:VTODO
+END:VCALENDAR
+</cal:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+</d:multistatus>"""
+
+    /** A pretend Nextcloud: canned DAV answers plus an in-memory file store with ETags. */
+    class FakeNextcloud : Http {
+        val files = HashMap<String, Pair<String, Int>>()
+        val requests = mutableListOf<String>()
+        var interfereOnce: (() -> Unit)? = null
+        var proxyMangle: ((String) -> String)? = null   // simulates a web server rewriting ETags
+
+        override fun execute(method: String, url: String, headers: Map<String, String>, body: String?, contentType: String?): HttpResult {
+            requests.add("$method $url")
+            val path = url.removePrefix("https://cloud.example.com")
+            fun ms(x: String) = HttpResult(207, emptyMap(), x)
+            return when {
+                method == "PROPFIND" && path == "/remote.php/dav/" -> ms(PRINCIPAL)
+                method == "PROPFIND" && path.startsWith("/remote.php/dav/principals/") -> ms(HOME)
+                method == "PROPFIND" && path == "/remote.php/dav/calendars/jon%20r/" -> ms(CALS)
+                method == "REPORT" && path.endsWith("/personal/") -> ms(EVENTS)
+                method == "REPORT" && path.endsWith("/groceries/") -> ms(TASKS)
+                method == "PUT" && path.startsWith("/remote.php/dav/calendars/") -> HttpResult(201, mapOf("etag" to "\"new\""), "")
+                path.startsWith("/remote.php/dav/files/") -> fileOp(method, path, headers, body)
+                else -> HttpResult(404, emptyMap(), "")
+            }
+        }
+
+        private fun fileOp(method: String, path: String, headers: Map<String, String>, body: String?): HttpResult {
+            val cur = files[path]
+            return when (method) {
+                "GET" -> if (cur == null) HttpResult(404, emptyMap(), "") else {
+                    val tag = "\"v${cur.second}\""
+                    HttpResult(200, mapOf("etag" to (proxyMangle?.invoke(tag) ?: tag)), cur.first)
+                }
+                "PROPFIND" -> if (cur == null) HttpResult(404, emptyMap(), "") else HttpResult(207, emptyMap(),
+                    "<d:multistatus xmlns:d=\"DAV:\"><d:response><d:href>$path</d:href><d:propstat><d:prop><d:getetag>\"v${cur.second}\"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>")
+                "PUT" -> {
+                    interfereOnce?.let { interfereOnce = null; it() }
+                    val now = files[path]
+                    val im = headers["If-Match"]
+                    if (headers["If-None-Match"] == "*" && now != null) return HttpResult(412, emptyMap(), "")
+                    if (im != null && (now == null || im != "\"v${now.second}\"")) return HttpResult(412, emptyMap(), "")
+                    if (!files.containsKey(path.substringBeforeLast('/') + "/") && path.count { it == '/' } > 6) {
+                        return HttpResult(409, emptyMap(), "")
+                    }
+                    files[path] = body!! to ((now?.second ?: 0) + 1)
+                    HttpResult(if (now == null) 201 else 204, emptyMap(), "")
+                }
+                "MKCOL" -> { files[path.trimEnd('/') + "/"] = "" to 0; HttpResult(201, emptyMap(), "") }
+                else -> HttpResult(405, emptyMap(), "")
+            }
+        }
+    }
+
+    fun multistatus() {
+        val r = DavClient.parseMultistatus(CALS)
+        eq(r.size, 5, "responses")
+        check(r[2].prop("http://apple.com/ns/ical/", "calendar-color") == null, "404 propstat ignored")
+    }
+
+    fun calendars() {
+        val dav = DavClient(FakeNextcloud(), "https://cloud.example.com/")
+        eq(dav.userId(), "jon r", "user id decoded from principal")
+        val cals = dav.listCalendars()
+        eq(cals.map { it.name }, listOf("Personal", "Groceries", "Holidays (Mom)"), "calendars (inbox skipped)")
+        eq(cals[0].color, "#0082c9", "color normalised")
+        check(cals[0].hasEvents && !cals[0].hasTasks && !cals[0].readOnly, "personal: events, writable")
+        check(cals[1].hasTasks && !cals[1].hasEvents && !cals[1].readOnly, "groceries: tasks, writable")
+        check(cals[2].readOnly, "shared read-only calendar")
+    }
+
+    fun events() {
+        val dav = DavClient(FakeNextcloud(), "https://cloud.example.com")
+        val cal = dav.listCalendars().first()
+        val evs = dav.events(cal, Instant.parse("2026-11-01T00:00:00Z"), Instant.parse("2026-12-01T00:00:00Z"), CHI)
+        eq(evs.size, 4, "expanded instances")
+        val trip = evs.first { it.title == "Grandma visiting" }
+        check(trip.allDay && trip.overlaps(LocalDate.of(2026, 11, 7)) && !trip.overlaps(LocalDate.of(2026, 11, 8)), "all-day range")
+        val piano = evs.filter { it.title == "Piano lesson" }
+        eq(piano.map { it.start }, listOf(LocalDateTime.of(2026, 11, 3, 16, 0), LocalDateTime.of(2026, 11, 10, 16, 0)), "recurring instances in local time")
+        check(piano.all { it.recurring } && piano[0].uid != piano[1].uid, "instances distinct")
+        eq(evs.first { it.title == "Dentist" }.end, LocalDateTime.of(2026, 11, 4, 9, 45), "DURATION end")
+        eq(evs.first { it.title == "Dentist" }.href, "/remote.php/dav/calendars/jon%20r/personal/dentist.ics", "href")
+    }
+
+    fun tasks() {
+        val fake = FakeNextcloud()
+        val dav = DavClient(fake, "https://cloud.example.com")
+        val list = dav.listCalendars().first { it.name == "Groceries" }
+        val tasks = dav.tasks(list)
+        eq(tasks.map { it.summary }, listOf("Milk", "Eggs"), "tasks")
+        check(!tasks[0].done && tasks[1].done, "done flags")
+        eq(tasks[0].categories, listOf("Dairy"), "aisle category")
+        eq(tasks[1].due(CHI), LocalDate.of(2026, 11, 3), "due date")
+        val updated = dav.setTaskDone(tasks[0], true)
+        check(updated.done, "marked done")
+        check(ICal.serialize(updated.calendar).contains("X-APPLE-SORT-ORDER:12"), "other properties preserved on edit")
+        check(fake.requests.last() == "PUT https://cloud.example.com/remote.php/dav/calendars/jon%20r/groceries/milk.ics", "PUT to same href")
+        val created = dav.createTask(list, "Oat milk, unsweetened", null, listOf("Dairy"), "2 cartons")
+        check(created.href.startsWith("/remote.php/dav/calendars/jon%20r/groceries/") && created.href.endsWith(".ics"), "new task href")
+        eq(created.summary, "Oat milk, unsweetened", "comma survives")
+        eq(created.description, "2 cartons", "description")
+    }
+
+    fun houseFile() {
+        val h = House(
+            members = listOf(Member("a", "Mom", "#f28cc4"), Member("b", "Dad", "#5aa9f2")),
+            meds = listOf(Med("m1", "b", "Lisinopril", "10 mg", listOf("08:00", "21:00"), setOf(1, 2, 3, 4, 5, 6, 7), "with water", true, LocalDate.of(2026, 10, 1))),
+            extra = mapOf("futureThing" to listOf(1L, 2L)),
+        ).withLog("m1", LocalDate.now(), "08:00", DoseLog(DoseState.TAKEN, LocalDateTime.of(2026, 11, 2, 8, 5), "Kitchen tablet", null))
+            .recordGrocery("Milk", "Dairy", LocalDateTime.of(2026, 11, 1, 10, 0), "Aldi")
+            .copy(stores = listOf(Store("s1", "Aldi", "#ff7a3d"), Store("s2", "Costco", "#2d9cdb")))
+        val back = House.fromJson(h.toJson())
+        eq(back.members, h.members, "members round trip")
+        eq(back.meds, h.meds, "meds round trip")
+        eq(back.log, h.log, "log round trip")
+        eq(back.groceryHistory, h.groceryHistory, "grocery history round trip")
+        eq(back.stores, h.stores, "stores round trip")
+        eq(back.groceryHistory["milk"]?.store, "Aldi", "last store remembered")
+        eq(House.fromJson(House.fromJson("{\"members\": []}").toJson()).stores, emptyList<Store>(), "older files without stores still load")
+        eq(back.extra["futureThing"], listOf(1L, 2L), "unknown keys kept")
+        val old = h.withLog("m1", LocalDate.now().minusDays(90), "08:00", DoseLog(DoseState.TAKEN, LocalDateTime.now(), null, null))
+            .withLog("m1", LocalDate.now(), "21:00", null)
+        check(old.log.keys.none { it.contains(LocalDate.now().minusDays(90).toString()) }, "old log entries pruned")
+    }
+
+    fun doses() {
+        val created = LocalDate.of(2026, 10, 1)
+        val med = Med("m1", "b", "Lisinopril", "10 mg", listOf("08:00", "13:00", "21:00"), (1..7).toSet(), null, true, created)
+        val weekdays = Med("m2", "a", "Vitamin", null, listOf("07:00"), setOf(1, 2, 3, 4, 5), null, true, created)
+        val day = LocalDate.of(2026, 11, 2)   // a Monday
+        val now = day.atTime(13, 30)
+        var h = House(meds = listOf(med, weekdays))
+        h = h.withLog("m1", day, "08:00", DoseLog(DoseState.TAKEN, day.atTime(8, 2), null, null))
+        val st = Doses.forDay(h, day, now).associate { "${it.med.id} ${it.slot}" to it.status }
+        eq(st["m1 08:00"], DoseStatus.TAKEN, "taken")
+        eq(st["m1 13:00"], DoseStatus.DUE, "due")
+        eq(st["m1 21:00"], DoseStatus.UPCOMING, "upcoming")
+        eq(st["m2 07:00"], DoseStatus.MISSED, "missed after window")
+        eq(Doses.forDay(h, day.plusDays(5), now).count { it.med.id == "m2" }, 0, "weekday-only med skipped Saturday")
+        eq(Doses.forDay(h, created.minusDays(1), now).size, 0, "nothing before med was created")
+
+        h = h.withLog("m1", day, "13:00", DoseLog(DoseState.SNOOZED, now, null, now.plusMinutes(10)))
+        eq(Doses.forDay(h, day, now).first { it.slot == "13:00" }.status, DoseStatus.SNOOZED, "snoozed")
+        eq(Doses.forDay(h, day, now.plusMinutes(11)).first { it.slot == "13:00" }.status, DoseStatus.DUE, "snooze ended")
+        eq(Doses.nextChange(h, now, setOf("b")), now.plusMinutes(10), "next change = snooze end")
+        eq(Doses.nextChange(h, now, setOf("a")), day.plusDays(1).atTime(7, 0), "next change for other member")
+        eq(Doses.nextChange(h, now, emptySet()), null, "no members followed")
+
+        // A 23:30 dose is still due just after midnight.
+        val late = House(meds = listOf(med.copy(times = listOf("23:30"))))
+        eq(Doses.due(late, day.plusDays(1).atTime(0, 15)).size, 1, "late dose carries past midnight")
+    }
+
+    fun concurrentSave() {
+        val fake = FakeNextcloud()
+        val dav = DavClient(fake, "https://cloud.example.com")
+        val store = HouseStore(dav, "HomeBoard")
+        store.update { it.copy(members = listOf(Member("a", "Mom", "#fff000"))) }
+        // Another device adds a member between our read and our write.
+        fake.interfereOnce = {
+            val k = fake.files.keys.first { it.endsWith("house.json") }
+            val other = House.fromJson(fake.files[k]!!.first)
+            fake.files[k] = other.copy(members = other.members + Member("b", "Dad", "#000fff")).toJson() to (fake.files[k]!!.second + 1)
+        }
+        store.update { it.copy(members = it.members + Member("c", "Ava", "#00ff00")) }
+        eq(store.load().members.map { it.name }, listOf("Mom", "Dad", "Ava"), "both changes kept after conflict")
+    }
+
+    fun proxyEtags() {
+        eq(DavClient.cleanEtag("W/\"abc\""), "\"abc\"", "weak etag")
+        eq(DavClient.cleanEtag("\"abc-gzip\""), "\"abc\"", "apache gzip etag")
+        eq(DavClient.cleanEtag("\"abc\""), "\"abc\"", "plain etag untouched")
+        // A server that mangles download ETags in a way we can't undo, even with compression off.
+        for (mangle in listOf<(String) -> String>({ "W/$it" }, { it.dropLast(1) + "-gzip\"" }, { "\"zz" + it.drop(1) })) {
+            val fake = FakeNextcloud()
+            val store = HouseStore(DavClient(fake, "https://cloud.example.com"), "HomeBoard")
+            store.update { it.copy(members = listOf(Member("a", "Mom", "#fff000"))) }
+            fake.proxyMangle = mangle
+            val k = fake.files.keys.first { it.endsWith("house.json") }
+            // Make GET ignore the identity request, as a stubborn proxy would.
+            val orig = fake.files[k]!!
+            store.update { it.copy(members = it.members + Member("b", "Dad", "#000fff")) }
+            store.update { it.copy(members = it.members + Member("c", "Ava", "#00ff00")) }
+            eq(store.load().members.size, 3, "saves keep working when a proxy rewrites ETags")
+            check(fake.files[k]!!.second > orig.second, "file really updated")
+        }
+    }
+
+    fun fileUrls() {
+        val dav = DavClient(FakeNextcloud(), "https://cloud.example.com")
+        eq(dav.fileUrl("/Home Board/house.json"), "https://cloud.example.com/remote.php/dav/files/jon%20r/Home%20Board/house.json", "file URL encoding")
+    }
+
+    @JvmStatic
+    fun main(args: Array<String>) {
+        println("OK: ${runAll()} checks passed")
+    }
+}

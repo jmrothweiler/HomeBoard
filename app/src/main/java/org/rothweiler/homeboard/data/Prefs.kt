@@ -1,0 +1,40 @@
+package org.rothweiler.homeboard.data
+
+import android.content.Context
+import android.os.Build
+
+/** Per-device settings. Shared data lives in Nextcloud, not here. */
+class Prefs(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("homeboard", Context.MODE_PRIVATE)
+
+    private fun str(k: String) = sp.getString(k, null)
+    private fun put(k: String, v: String?) = sp.edit().apply { if (v == null) remove(k) else putString(k, v) }.apply()
+    private fun set(k: String): Set<String>? = sp.getStringSet(k, null)?.toSet()
+    private fun putSet(k: String, v: Set<String>?) = sp.edit().apply { if (v == null) remove(k) else putStringSet(k, v) }.apply()
+
+    var server: String? get() = str("server"); set(v) = put("server", v)
+    var login: String? get() = str("login"); set(v) = put("login", v)
+    var appPassword: String? get() = str("appPassword"); set(v) = put("appPassword", v)
+    val signedIn get() = !server.isNullOrBlank() && !login.isNullOrBlank() && !appPassword.isNullOrBlank()
+
+    /** Calendar hrefs to show. Null means every calendar that holds events. */
+    var visibleCalendars: Set<String>? get() = set("visibleCalendars"); set(v) = putSet("visibleCalendars", v)
+    var todoList: String? get() = str("todoList"); set(v) = put("todoList", v)
+    var groceryList: String? get() = str("groceryList"); set(v) = put("groceryList", v)
+    var houseFolder: String get() = str("houseFolder") ?: "HomeBoard"; set(v) = put("houseFolder", v.trim('/').ifBlank { "HomeBoard" })
+
+    /** Wall display: keeps the screen on, alerts for everyone, chimes, dims at night. */
+    var wallMode: Boolean get() = sp.getBoolean("wallMode", false); set(v) = sp.edit().putBoolean("wallMode", v).apply()
+    /** On a phone: whose medication reminders this device should show. */
+    var remindMembers: Set<String> get() = set("remindMembers") ?: emptySet(); set(v) = putSet("remindMembers", v)
+    var nightDim: Boolean get() = sp.getBoolean("nightDim", true); set(v) = sp.edit().putBoolean("nightDim", v).apply()
+    var nightStart: String get() = str("nightStart") ?: "22:00"; set(v) = put("nightStart", v)
+    var nightEnd: String get() = str("nightEnd") ?: "06:30"; set(v) = put("nightEnd", v)
+    /** Calendar shows a week instead of a month (remembered per device). */
+    var calendarWeek: Boolean get() = sp.getBoolean("calendarWeek", false); set(v) = sp.edit().putBoolean("calendarWeek", v).apply()
+    var deviceName: String get() = str("deviceName") ?: (Build.MODEL ?: "Android"); set(v) = put("deviceName", v)
+
+    fun signOut() {
+        sp.edit().clear().apply()
+    }
+}
