@@ -250,6 +250,7 @@ fun HomeBoardUi(vm: HomeViewModel, wall: Boolean, openRequest: MutableState<Stri
         val tabKey = mapOf(Screen.TODO to "todo", Screen.GROCERY to "shopping", Screen.MEALS to "meals", Screen.CHORES to "chores", Screen.BOARD to "board", Screen.MEDS to "meds")
         val shown = Screen.values().filter { s -> tabKey[s]?.let { vm.tabVisible(it) } ?: true }
         LaunchedEffect(shown) { if (screen !in shown) screen = Screen.TODAY }
+        val bottomTabs = shown.filter { it != Screen.SETTINGS }
         val counts = mapOf(
             Screen.CHORES to vm.choresLeftToday(),
             Screen.TODO to vm.todos.count { !it.done },
@@ -314,11 +315,13 @@ fun HomeBoardUi(vm: HomeViewModel, wall: Boolean, openRequest: MutableState<Stri
                 containerColor = HB.bg,
                 bottomBar = {
                     NavigationBar(containerColor = HB.rail) {
-                        shown.filter { it != Screen.SETTINGS }.forEach { s ->
+                        bottomTabs.forEach { s ->
                             NavigationBarItem(
                                 selected = screen == s, onClick = { screen = s },
                                 icon = { NavIcon(s, counts[s] ?: 0) },
-                                label = { Text(s.label, fontSize = 11.sp, maxLines = 1) },
+                                // With many tabs, only the selected one shows its name so labels aren't cut off.
+                                label = { Text(s.label, fontSize = 11.sp, maxLines = 1, softWrap = false) },
+                                alwaysShowLabel = bottomTabs.size <= 6,
                                 colors = NavigationBarItemDefaults.colors(selectedIconColor = s.color, selectedTextColor = s.color,
                                     indicatorColor = s.color.copy(alpha = 0.16f), unselectedIconColor = s.color.copy(alpha = 0.75f), unselectedTextColor = HB.muted),
                             )
