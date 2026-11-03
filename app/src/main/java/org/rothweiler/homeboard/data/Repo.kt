@@ -35,6 +35,33 @@ object Repo {
 
     val store: HouseStore get() = HouseStore(dav, prefs.houseFolder)
 
+    val cookbook: org.rothweiler.homeboard.core.Cookbook
+        get() = org.rothweiler.homeboard.core.Cookbook(OkHttpTransport(prefs.login!!, prefs.appPassword!!), prefs.server!!)
+
+    private val images = object : android.util.LruCache<String, android.graphics.Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
+    }
+    private val missingImages = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Downloads (and remembers) a picture that needs the Nextcloud sign-in, e.g. a recipe photo. */
+    suspend fun image(url: String): android.graphics.Bitmap? {
+        images.get(url)?.let { return it }
+        if (url in missingImages) return null
+        return withContext(Dispatchers.IO) {
+            val p = prefs
+            val req = okhttp3.Request.Builder().url(url)
+                .header("Authorization", okhttp3.Credentials.basic(p.login ?: "", p.appPassword ?: "", Charsets.UTF_8))
+                .header("User-Agent", USER_AGENT).build()
+            runCatching {
+                httpClient.newCall(req).execute().use { r ->
+                    if (!r.isSuccessful) { missingImages.add(url); return@use null }
+                    val bytes = r.body?.bytes() ?: return@use null
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                }
+            }.getOrNull()?.also { images.put(url, it) }
+        }
+    }
+
     /** Runs Nextcloud work off the main thread. */
     suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 

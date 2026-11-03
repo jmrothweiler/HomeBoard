@@ -21,7 +21,7 @@ object CoreChecks {
 
     fun runAll(): Int {
         count = 0
-        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags()
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients()
         return count
     }
 
@@ -346,6 +346,85 @@ END:VCALENDAR
             eq(store.load().members.size, 3, "saves keep working when a proxy rewrites ETags")
             check(fake.files[k]!!.second > orig.second, "file really updated")
         }
+    }
+
+    fun chores() {
+        val mon = LocalDate.of(2026, 11, 2)   // Monday
+        val kids = listOf(Member("a", "Ava", "#0f0"), Member("l", "Leo", "#f80"))
+        val dog = Chore("dog", "Feed the dog", listOf("a", "l"), rotate = true, freq = ChoreFreq.DAILY, days = emptySet(), start = mon, stars = 1)
+        val bed = Chore("bed", "Make bed", listOf("a", "l"), rotate = false, freq = ChoreFreq.DAILY, days = emptySet(), start = mon, stars = 1)
+        val trash = Chore("t", "Trash", listOf("a"), false, ChoreFreq.DAYS, setOf(2, 5), mon, 0)
+        val mow = Chore("m", "Mow", listOf("a", "l"), true, ChoreFreq.BIWEEKLY, emptySet(), mon.plusDays(5), 3)
+        val rent = Chore("r", "Pay rent", listOf("a"), false, ChoreFreq.MONTHLY, emptySet(), LocalDate.of(2026, 1, 31), 0)
+        var h = House(members = kids, chores = listOf(dog, bed, trash, mow, rent))
+        eq(Chores.forDay(h, mon).filter { it.chore.id == "dog" }.map { it.memberId }, listOf("a"), "rotation day 0")
+        eq(Chores.forDay(h, mon.plusDays(1)).filter { it.chore.id == "dog" }.map { it.memberId }, listOf("l"), "rotation day 1")
+        eq(Chores.forDay(h, mon.plusDays(2)).filter { it.chore.id == "dog" }.map { it.memberId }, listOf("a"), "rotation day 2")
+        eq(Chores.forDay(h, mon).count { it.chore.id == "bed" }, 2, "non-rotating: everyone")
+        eq((0L..6L).count { Chores.forDay(h, mon.plusDays(it)).any { t -> t.chore.id == "t" } }, 2, "some days: Tue + Fri")
+        eq(Chores.occurrencesBefore(trash, mon.plusDays(14)), 4L, "some-days occurrence count")
+        check(Chores.forDay(h, mon.plusDays(5)).any { it.chore.id == "m" } && Chores.forDay(h, mon.plusDays(19)).any { it.chore.id == "m" }, "biweekly on")
+        check(Chores.forDay(h, mon.plusDays(12)).none { it.chore.id == "m" }, "biweekly off week")
+        eq(Chores.forDay(h, mon.plusDays(19)).first { it.chore.id == "m" }.memberId, "l", "biweekly rotates")
+        check(Chores.occursOn(rent, LocalDate.of(2026, 2, 28)) && Chores.occursOn(rent, LocalDate.of(2026, 4, 30)), "monthly clamps to month end")
+        check(Chores.forDay(h, mon.minusDays(1)).isEmpty(), "nothing before start")
+        h = h.withChoreDone(Chores.key("bed", mon, "a"), ChoreDone(mon.atTime(7, 0), "tablet"))
+            .withChoreDone(Chores.key("dog", mon, "a"), ChoreDone(mon.atTime(7, 5), "tablet"))
+        eq(Chores.starsThisWeek(h, "a", mon.plusDays(3)), 2, "stars this week")
+        eq(Chores.starsThisWeek(h, "a", mon.plusDays(7)), 0, "stars reset Sunday")
+        eq(Chores.forDay(h, mon).first { it.memberId == "a" && it.chore.id == "bed" }.done?.by, "tablet", "done recorded")
+        val back = House.fromJson(h.toJson())
+        eq(back.chores, h.chores, "chores round trip"); eq(back.choreDone, h.choreDone, "chore log round trip")
+        eq(House.fromJson("{}").hiddenTabs, setOf("chores"), "chores tab off by default")
+        eq(House.fromJson(House().copy(hiddenTabs = emptySet()).toJson()).hiddenTabs, emptySet<String>(), "tabs turned on are kept")
+    }
+
+    fun trash() {
+        val tue = LocalDate.of(2026, 11, 3)
+        val plan = TrashPlan(trash = Pickup(2, false, null), recycling = Pickup(2, true, tue))
+        eq(plan.binsOn(tue), Bins(true, true), "both on anchor week")
+        eq(plan.binsOn(tue.plusDays(7)), Bins(true, false), "recycling every other week")
+        eq(plan.binsOn(tue.plusDays(14)), Bins(true, true), "recycling back")
+        eq(plan.binsOn(tue.minusDays(14)), Bins(true, true), "works before the anchor too")
+        eq(plan.binsOn(tue.plusDays(1)), Bins(false, false), "not on other days")
+        eq(plan.alert(tue.atTime(7, 30))?.tomorrow, false, "morning alert")
+        eq(plan.alert(tue.minusDays(1).atTime(17, 15))?.day, tue, "evening-before alert")
+        eq(plan.alert(tue.minusDays(1).atTime(15, 0)), null, "no alert in the afternoon before")
+        eq(plan.copy(done = setOf(tue)).alert(tue.atTime(7, 30)), null, "cleared when bins are out")
+        eq(plan.copy(done = setOf(tue)).alert(tue.minusDays(1).atTime(20, 0)), null, "clearing the night before also clears morning")
+        val delayed = plan.copy(delayed = setOf(tue))
+        eq(delayed.binsOn(tue), Bins(false, false), "holiday: not on the usual day")
+        eq(delayed.binsOn(tue.plusDays(1)), Bins(true, true), "holiday: a day later")
+        eq(plan.nextPickup(tue.plusDays(1)), tue.plusDays(7), "next pickup")
+        val back = House.fromJson(House(trash = delayed).toJson()).trash
+        eq(back, delayed, "trash plan round trip")
+    }
+
+    fun recipes() {
+        val list = Cookbook.parseList("""[{"recipe_id":"12","name":"Tacos","keywords":"quick,kids","category":"Dinner"},{"id":3,"name":"Chili","keywords":""}]""")
+        eq(list.map { it.id to it.name }, listOf("3" to "Chili", "12" to "Tacos"), "recipe list")
+        eq(list[1].keywords, listOf("quick", "kids"), "keywords")
+        val r = Cookbook.parseRecipe("12", """{"id":"12","name":"Tacos","recipeIngredient":["1 lb chicken thighs","8 small tortillas"],
+            "recipeInstructions":[{"@type":"HowToStep","text":"Season."},"Cook.",{"@type":"HowToSection","itemListElement":[{"text":"Serve."}]}],
+            "totalTime":"PT25M","recipeYield":4,"url":"https://example.com/tacos"}""")
+        eq(r.steps, listOf("Season.", "Cook.", "Serve."), "steps of all shapes")
+        eq(r.minutes, 25, "total time"); eq(r.servings, "4", "servings"); eq(r.ingredients.size, 2, "ingredients")
+        eq(Cookbook.parseRecipe("1", """{"name":"x","prepTime":"PT10M","cookTime":"PT1H"}""").minutes, 70, "no total time: prep + cook")
+    }
+
+    fun ingredients() {
+        fun p(s: String) = Ingredients.parse(s).let { it.amount to it.item }
+        eq(p("1 lb chicken thighs, diced"), "1 lb" to "chicken thighs", "amount + unit + note")
+        eq(p("8 small tortillas"), "8 small" to "tortillas", "size word")
+        eq(p("1 1/2 cups shredded cheese"), "1 1/2 cups" to "shredded cheese", "mixed number")
+        eq(p("½ cup salsa"), "½ cup" to "salsa", "unicode fraction")
+        eq(p("2 (15 oz) cans black beans"), "2 cans" to "black beans", "parenthetical size")
+        eq(p("Salt and pepper to taste"), null to "salt and pepper to taste", "no amount")
+        eq(p("2 limes"), "2" to "limes", "count only")
+        eq(p("3 cloves of garlic"), "3 cloves" to "garlic", "of")
+        check(Ingredients.onList("limes", listOf("Lime")), "plural matches list")
+        check(Ingredients.onList("shredded cheese", listOf("Cheese")), "partial match")
+        check(!Ingredients.onList("salsa", listOf("Milk", "Eggs")), "not on list")
     }
 
     fun fileUrls() {

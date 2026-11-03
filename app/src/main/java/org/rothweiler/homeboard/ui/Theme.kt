@@ -18,6 +18,7 @@ class Palette(
     val accent: Color, val accentInk: Color,
     val good: Color, val goodInk: Color, val bad: Color, val warn: Color, val neutral: Color,
     val today: Color, val calendar: Color, val todo: Color, val grocery: Color, val meds: Color, val settings: Color,
+    val meal: Color, val chore: Color,
 )
 
 val LightPalette = Palette(
@@ -28,6 +29,7 @@ val LightPalette = Palette(
     good = Color(0xFF22B573), goodInk = Color(0xFFFFFFFF), bad = Color(0xFFF0444F), warn = Color(0xFFE08A00), neutral = Color(0xFF8A94A6),
     today = Color(0xFF2D9CDB), calendar = Color(0xFF8B5CF6), todo = Color(0xFFFF7A3D), grocery = Color(0xFF22B573),
     meds = Color(0xFFEC4899), settings = Color(0xFF64748B),
+    meal = Color(0xFFE8A100), chore = Color(0xFF14B8A6),
 )
 
 val DarkPalette = Palette(
@@ -38,6 +40,7 @@ val DarkPalette = Palette(
     good = Color(0xFF3DDC97), goodInk = Color(0xFF062616), bad = Color(0xFFFF5C6C), warn = Color(0xFFFFC24B), neutral = Color(0xFF8C96AA),
     today = Color(0xFF4FB3FF), calendar = Color(0xFFA78BFA), todo = Color(0xFFFF8A4C), grocery = Color(0xFF3DDC97),
     meds = Color(0xFFFF6BB5), settings = Color(0xFF94A3B8),
+    meal = Color(0xFFFFC24B), chore = Color(0xFF2DD4BF),
 )
 
 /**
@@ -69,6 +72,8 @@ object HB {
     val grocery get() = p.grocery
     val meds get() = p.meds
     val settings get() = p.settings
+    val meal get() = p.meal
+    val chore get() = p.chore
 
     /** Colors that rotate through decorative chips. */
     val rainbow get() = listOf(p.today, p.grocery, p.todo, p.calendar, p.meds)

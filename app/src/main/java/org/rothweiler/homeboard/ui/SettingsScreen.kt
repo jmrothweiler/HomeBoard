@@ -162,11 +162,66 @@ fun SettingsScreen(vm: HomeViewModel, wide: Boolean, onWallModeChanged: () -> Un
                 }
             }
             Text("To create a new list, pick \"Choose a list…\", then open To-Do or Shopping.", color = HB.faint, fontSize = 13.sp)
+            val evCals = vm.calendars.filter { it.hasEvents && !it.readOnly }
+            Picker("Dinner plan calendar", listOf<org.rothweiler.homeboard.core.CalendarInfo?>(null) + evCals, vm.mealsCal(),
+                { it?.name ?: "Not set up (Meals tab)" }, leading = { c -> if (c != null) Dot(hexColor(c.color)) }) { c -> if (c != null) vm.chooseMealsCalendar(c) }
             Text("Shared data folder in Nextcloud (holds people, medications and the dose log):", color = HB.muted, fontSize = 14.sp,
                 modifier = Modifier.padding(top = 12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(folder, { folder = it }, singleLine = true, modifier = Modifier.weight(1f))
                 TextButton(enabled = folder.isNotBlank() && folder.trim('/') != prefs.houseFolder, onClick = { vm.changeFolder(folder) }) { Text("Use") }
+            }
+        }
+    }
+
+    val tabs: @Composable () -> Unit = {
+        Section("Tabs", tint = HB.settings) {
+            listOf(
+                Triple(Screen.TODO, "todo", ""), Triple(Screen.GROCERY, "shopping", ""),
+                Triple(Screen.MEALS, "meals", "Recipes come from the Cookbook app in Nextcloud"),
+                Triple(Screen.CHORES, "chores", "Chore charts with optional stars for kids"), Triple(Screen.MEDS, "meds", ""),
+            ).forEachIndexed { i, (sc, key, sub) ->
+                if (i > 0) Divider()
+                Row(Modifier.fillMaxWidth().clickable { vm.setTabVisible(key, !vm.tabVisible(key)) }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(sc.icon), null, Modifier.size(30.dp),
+                        tint = if (sc.tinted) sc.color else Color.Unspecified)
+                    Column(Modifier.weight(1f)) {
+                        Text(sc.label, fontSize = 18.sp)
+                        if (sub.isNotEmpty()) Text(sub, color = HB.muted, fontSize = 14.sp)
+                    }
+                    Switch(vm.tabVisible(key), { vm.setTabVisible(key, it) })
+                }
+            }
+            Text("Today, Calendar and Settings are always shown. This is saved for the whole household.",
+                color = HB.faint, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+
+    val trash: @Composable () -> Unit = {
+        val plan = vm.house.trash
+        Section("Trash & recycling", tint = HB.settings) {
+            PickupEditor("Trash", org.rothweiler.homeboard.R.drawable.ic_trash, HB.settings, plan.trash) { vm.saveTrash(plan.copy(trash = it)) }
+            Divider()
+            PickupEditor("Recycling", org.rothweiler.homeboard.R.drawable.ic_recycle, HB.today, plan.recycling) { vm.saveTrash(plan.copy(recycling = it)) }
+            if (plan.configured) {
+                Divider()
+                ToggleRow("Remind the evening before", "Shows on Today from 5 PM the night before", plan.eveningBefore) { vm.saveTrash(plan.copy(eveningBefore = it)) }
+                ToggleRow("Remind on pickup morning", "Until someone taps \"Bins are out\"", plan.morning) { vm.saveTrash(plan.copy(morning = it)) }
+                val d = vm.thisWeeksRegularPickup()
+                if (d != null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Holiday this week?", fontSize = 18.sp)
+                        Text(if (d in plan.delayed) "Pickup moved to ${fmtDate(d.plusDays(1), "EEEE")}" else "Usual pickup: ${fmtDate(d, "EEEE, MMM d")}",
+                            color = HB.muted, fontSize = 14.sp)
+                    }
+                    PlainButton(if (d in plan.delayed) "Undo delay" else "Delay a day") { vm.toggleDelay() }
+                }
+                plan.nextPickup(java.time.LocalDate.now())?.let { n ->
+                    val b = plan.binsOn(n)
+                    Text("Next pickup: ${fmtDate(n, "EEEE, MMM d")} · ${listOfNotNull(if (b.trash) "trash" else null, if (b.recycling) "recycling" else null).joinToString(" & ")}",
+                        color = HB.faint, fontSize = 13.sp)
+                }
             }
         }
     }
@@ -188,10 +243,10 @@ fun SettingsScreen(vm: HomeViewModel, wide: Boolean, onWallModeChanged: () -> Un
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         ScreenTitle("Settings")
         if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { household(); device() }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { calendars(); lists(); account() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { household(); tabs(); device() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { trash(); calendars(); lists(); account() }
         } else {
-            household(); device(); calendars(); lists(); account()
+            household(); tabs(); trash(); device(); calendars(); lists(); account()
         }
     }
 
@@ -245,3 +300,41 @@ private fun MemberDialog(vm: HomeViewModel, m: Member?, onClose: () -> Unit) {
         },
     )
 }
+
+/** The first date on or after [from] that falls on ISO weekday [wd]. */
+private fun nextOn(wd: Int, from: java.time.LocalDate): java.time.LocalDate {
+    var d = from
+    while (d.dayOfWeek.value != wd) d = d.plusDays(1)
+    return d
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PickupEditor(label: String, icon: Int, color: Color, p: org.rothweiler.homeboard.core.Pickup?, set: (org.rothweiler.homeboard.core.Pickup?) -> Unit) {
+    val week = listOf(7 to "Sun", 1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat")
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(icon), null, Modifier.size(30.dp))
+        Text(label, fontSize = 18.sp, modifier = Modifier.weight(1f))
+        if (p != null) TextButton(onClick = { set(null) }) { Text("None", color = HB.muted) }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        week.forEach { (n, l) ->
+            ChipButton(l, on = p?.weekday == n, color = color) {
+                set((p ?: org.rothweiler.homeboard.core.Pickup(n, false, null)).copy(weekday = n,
+                    anchor = p?.anchor?.let { a -> nextOn(n, a) } ?: if (p?.everyOther == true) nextOn(n, java.time.LocalDate.now()) else null))
+            }
+        }
+    }
+    if (p != null) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+            ChipButton("Every week", on = !p.everyOther, color = color) { set(p.copy(everyOther = false)) }
+            ChipButton("Every other week", on = p.everyOther, color = color) {
+                set(p.copy(everyOther = true, anchor = p.anchor ?: nextOn(p.weekday, java.time.LocalDate.now())))
+            }
+        }
+        if (p.everyOther) DateField("A pickup date (so it knows which weeks)", p.anchor) { d ->
+            if (d != null) set(p.copy(anchor = d, weekday = d.dayOfWeek.value))
+        }
+    }
+}
+

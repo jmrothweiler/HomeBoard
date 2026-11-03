@@ -53,6 +53,7 @@ data class CalEvent(
     val location: String?,
     val notes: String?,
     val recurring: Boolean,
+    val recipeId: String? = null,     // set on HomeBoard dinner-plan events
 ) {
     fun overlaps(day: LocalDate): Boolean {
         val a = day.atStartOfDay()
@@ -219,7 +220,7 @@ class DavClient(private val http: Http, baseUrl: String) {
     fun newObjectHref(cal: CalendarInfo, uid: String) = cal.href.trimEnd('/') + "/" + enc(uid) + ".ics"
 
     fun createEvent(cal: CalendarInfo, title: String, start: LocalDateTime, end: LocalDateTime, allDay: Boolean,
-                    location: String?, notes: String?, zone: ZoneId): String {
+                    location: String?, notes: String?, zone: ZoneId, extra: Map<String, String> = emptyMap()): String {
         val uid = UUID.randomUUID().toString()
         val ev = ICalComponent("VEVENT")
         ev.set("UID", uid)
@@ -235,6 +236,7 @@ class DavClient(private val http: Http, baseUrl: String) {
         }
         ev.setText("LOCATION", location)
         ev.setText("DESCRIPTION", notes)
+        for ((k, v) in extra) ev.setText(k, v)
         val href = newObjectHref(cal, uid)
         putCalendarObject(href, ICal.serialize(wrap(ev)), create = true)
         return href
@@ -365,6 +367,7 @@ ${if (color != null) "<ic:calendar-color>$color</ic:calendar-color>" else ""}
             location = ev.text("LOCATION")?.ifBlank { null },
             notes = ev.text("DESCRIPTION")?.ifBlank { null },
             recurring = ev.get("RECURRENCE-ID") != null || ev.get("RRULE") != null,
+            recipeId = ev.text("X-HOMEBOARD-RECIPE")?.ifBlank { null },
         )
     }
 

@@ -11,7 +11,9 @@ everyone's phone, and every device stays in sync.
 | Calendar events | Your Nextcloud calendars (CalDAV) | Nextcloud Calendar, phone calendar apps |
 | To-do list | A Nextcloud **Tasks** list | Nextcloud Tasks app |
 | Shopping list | Another Nextcloud **Tasks** list (store and aisle = tags) | Nextcloud Tasks app |
-| People, stores, medications, dose log, shopping history | `HomeBoard/house.json` in Files | Nextcloud Files |
+| Dinner plan | A Nextcloud calendar (e.g. "Meals"), one event per dinner | Nextcloud Calendar, phone calendars |
+| Recipes | The Nextcloud **Cookbook** app | Cookbook app |
+| People, stores, medications, dose log, chores, trash schedule, tabs, shopping history | `HomeBoard/house.json` in Files | Nextcloud Files |
 
 Nothing is stored only on a device, so a phone can be lost or replaced without losing anything.
 
@@ -52,6 +54,21 @@ Tip: the wall tablet can use a separate "family" Nextcloud account that everythi
 - **Shopping:** one shared list, split by store. Tap a store to see just its items (grouped by aisle), or
   **All stores** to see everything grouped by store. Items can also be "Any store". Tap a selected store
   again to rename or remove it; removing a store keeps its items as "Any store".
+
+## Meals, chores and trash day
+
+- **Meals:** needs the free **Cookbook** app in Nextcloud (an admin installs it under Apps). The Meals tab
+  shows the week's dinners; tap **+ Plan dinner** to pick a recipe or type something like "Leftovers".
+  **Recipes** lists your cookbook; **Add from website** imports a recipe from its page. In a recipe, tick
+  the ingredients you need, pick a store and tap **Add to Shopping**. **Add this week's ingredients**
+  gathers everything the planned dinners need that isn't already on the list. Dinners are events in a
+  "Meals" calendar (HomeBoard creates it); share it with the family so everyone sees the plan.
+- **Chores:** off until you switch it on in **Settings → Tabs**. Each person gets a column of today's
+  chores; chores can rotate between people and earn kids 1–3 stars (weekly totals reset on Sunday).
+- **Trash & recycling:** set the pickup days in **Settings → Trash & recycling**. Today shows a banner the
+  evening before (from 5 PM) and on pickup morning until someone taps **Bins are out**. **Delay a day**
+  handles holiday weeks.
+- **Settings → Tabs** turns To-Do, Shopping, Meals, Chores and Meds on or off for the whole household.
 
 ## The wall tablet
 

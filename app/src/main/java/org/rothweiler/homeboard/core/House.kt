@@ -41,6 +41,10 @@ data class House(
     val meds: List<Med> = emptyList(),
     val log: Map<String, DoseLog> = emptyMap(),           // key: medId|yyyy-MM-dd|HH:mm
     val groceryHistory: Map<String, GroceryUse> = emptyMap(), // key: lower-case item text
+    val chores: List<Chore> = emptyList(),
+    val choreDone: Map<String, ChoreDone> = emptyMap(),       // key: choreId|yyyy-MM-dd|memberId
+    val hiddenTabs: Set<String> = DEFAULT_HIDDEN_TABS,        // tab names switched off for the household
+    val trash: TrashPlan = TrashPlan(),
     val extra: Map<String, Any?> = emptyMap(),            // unknown keys from newer versions, kept as-is
 ) {
     fun member(id: String?) = members.firstOrNull { it.id == id }
@@ -63,6 +67,10 @@ data class House(
                 "snoozeUntil" to l.snoozeUntil?.toString())
         }
         m["stores"] = stores.map { linkedMapOf("id" to it.id, "name" to it.name, "color" to it.color) }
+        m["chores"] = ExtraJson.choresOut(chores)
+        m["choreDone"] = ExtraJson.doneOut(choreDone)
+        m["hiddenTabs"] = hiddenTabs.sorted()
+        m["trash"] = ExtraJson.trashOut(trash)
         m["groceryHistory"] = groceryHistory.mapValues { (_, g) ->
             linkedMapOf("text" to g.text, "aisle" to g.aisle, "count" to g.count, "last" to g.last?.toString(), "store" to g.store)
         }
@@ -72,7 +80,7 @@ data class House(
     companion object {
         fun fromJson(text: String): House {
             val root = Json.parse(text).obj()
-            val known = setOf("version", "members", "stores", "meds", "log", "groceryHistory")
+            val known = setOf("version", "members", "stores", "meds", "log", "groceryHistory", "chores", "choreDone", "hiddenTabs", "trash")
             return House(
                 members = root["members"].arr().map { it.obj() }.mapNotNull { o ->
                     val id = o.str("id") ?: return@mapNotNull null
@@ -105,6 +113,10 @@ data class House(
                     k to GroceryUse(o.str("text") ?: k, o.str("aisle"), o.int("count", 1), store = o.str("store"), last =
                         o.str("last")?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() })
                 }.toMap(),
+                chores = ExtraJson.chores(root["chores"]),
+                choreDone = ExtraJson.done(root["choreDone"]),
+                hiddenTabs = if ("hiddenTabs" in root) root["hiddenTabs"].arr().mapNotNull { it as? String }.toSet() else DEFAULT_HIDDEN_TABS,
+                trash = ExtraJson.trash(root["trash"]),
                 extra = root.filterKeys { it !in known },
             )
         }
@@ -127,6 +139,13 @@ data class House(
         // Keep the file small: drop entries older than 60 days.
         val cutoff = LocalDate.now().minusDays(60).toString()
         return copy(log = newLog.filterKeys { it.split("|").getOrNull(1).orEmpty() >= cutoff })
+    }
+
+    fun withChoreDone(key: String, done: ChoreDone?): House {
+        val m = choreDone.toMutableMap()
+        if (done == null) m.remove(key) else m[key] = done
+        val cutoff = LocalDate.now().minusDays(60).toString()
+        return copy(choreDone = m.filterKeys { it.split("|").getOrNull(1).orEmpty() >= cutoff })
     }
 
     fun recordGrocery(text: String, aisle: String?, now: LocalDateTime, store: String? = null): House {

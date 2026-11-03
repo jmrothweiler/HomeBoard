@@ -72,6 +72,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 if (force || stale) {
                     loadToday()
                     loadMonth()
+                    runCatching { loadMeals() }
                     eventsLoadedAt = LocalDateTime.now()
                 }
                 lastSync = LocalDateTime.now()
@@ -475,5 +476,190 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         null
     } catch (e: Exception) {
         e.message ?: "Couldn't connect (${e.javaClass.simpleName})."
+    }
+
+    /* ================================================================ meals (dinners) */
+
+    var recipes by mutableStateOf<List<org.rothweiler.homeboard.core.RecipeStub>>(emptyList())
+    var recipesLoaded by mutableStateOf(false)
+    var cookbookProblem by mutableStateOf<String?>(null)
+    val recipeCache = androidx.compose.runtime.mutableStateMapOf<String, org.rothweiler.homeboard.core.Recipe>()
+    var mealsWeekStart by mutableStateOf(sundayOf(LocalDate.now()))
+    var mealEvents by mutableStateOf<List<CalEvent>>(emptyList())
+    var todayDinners by mutableStateOf<List<CalEvent>>(emptyList())
+
+    /** The calendar that holds dinners: the one chosen on this device, else any writable one named like "Meals". */
+    fun mealsCal(): CalendarInfo? {
+        val chosen = prefs.mealsCalendar
+        return calendars.firstOrNull { it.href == chosen }
+            ?: calendars.firstOrNull { it.hasEvents && !it.readOnly && it.name.contains("meal", ignoreCase = true) }
+            ?: calendars.firstOrNull { it.hasEvents && !it.readOnly && it.name.contains("dinner", ignoreCase = true) }
+    }
+
+    private suspend fun loadMeals() {
+        val cal = mealsCal() ?: run { mealEvents = emptyList(); todayDinners = emptyList(); return }
+        val a = mealsWeekStart
+        mealEvents = Repo.io { Repo.dav.events(cal, a.atStartOfDay(zone).toInstant(), a.plusDays(7).atStartOfDay(zone).toInstant(), zone) }
+        val t = LocalDate.now()
+        todayDinners = if (t >= a && t < a.plusDays(7)) mealEvents.filter { it.overlaps(t) }
+            else Repo.io { Repo.dav.events(cal, t.atStartOfDay(zone).toInstant(), t.plusDays(1).atStartOfDay(zone).toInstant(), zone) }
+    }
+
+    fun showMealsWeek(start: LocalDate) {
+        mealsWeekStart = sundayOf(start)
+        act { loadMeals() }
+    }
+
+    fun dinnersOn(d: LocalDate) = mealEvents.filter { it.overlaps(d) }
+
+    fun loadRecipes(force: Boolean = false) {
+        if (recipesLoaded && !force) return
+        viewModelScope.launch {
+            try {
+                recipes = Repo.io { Repo.cookbook.list() }
+                cookbookProblem = null
+            } catch (e: Exception) {
+                cookbookProblem = e.message
+            } finally {
+                recipesLoaded = true
+            }
+        }
+    }
+
+    fun recipeImage(id: String, full: Boolean = false) = Repo.cookbook.imageUrl(id, full)
+
+    suspend fun recipe(id: String): org.rothweiler.homeboard.core.Recipe {
+        recipeCache[id]?.let { return it }
+        val r = Repo.io { Repo.cookbook.recipe(id) }
+        recipeCache[id] = r
+        return r
+    }
+
+    fun openRecipe(id: String) = act { recipe(id) }
+
+    fun importRecipe(url: String, onDone: (String) -> Unit) = act("Recipe added to your cookbook") {
+        val id = Repo.io { Repo.cookbook.import(url) }
+        recipes = Repo.io { Repo.cookbook.list() }
+        if (id.isNotEmpty()) onDone(id)
+    }
+
+    fun chooseMealsCalendar(cal: CalendarInfo) {
+        prefs.mealsCalendar = cal.href
+        settingsVersion++
+        act { loadMeals() }
+    }
+
+    fun createMealsCalendar() = act("Meals calendar created") {
+        val cal = Repo.io { Repo.dav.makeCalendar("Meals", listOf("VEVENT"), "#e8a100") }
+        calendars = Repo.io { Repo.dav.listCalendars() }
+        prefs.mealsCalendar = (calendars.firstOrNull { it.href.trimEnd('/') == cal.href.trimEnd('/') } ?: cal).href
+        settingsVersion++
+        loadMeals()
+    }
+
+    /** Puts a dinner on the plan: a 6–7 PM event in the Meals calendar, linked to the recipe. */
+    fun planDinner(day: LocalDate, recipe: org.rothweiler.homeboard.core.RecipeStub?, text: String?) = act("Dinner planned") {
+        val cal = mealsCal() ?: error("Set up a Meals calendar first.")
+        val title = recipe?.name ?: text?.trim()?.ifEmpty { null } ?: error("Pick a recipe or type a dinner.")
+        val extra = if (recipe != null) mapOf("X-HOMEBOARD-RECIPE" to recipe.id) else emptyMap()
+        Repo.io { Repo.dav.createEvent(cal, title, day.atTime(18, 0), day.atTime(19, 0), false, null, "Dinner", zone, extra) }
+        loadMeals()
+    }
+
+    fun removeDinner(e: CalEvent) = act("Removed from the plan") {
+        Repo.io { Repo.dav.delete(e.href) }
+        loadMeals()
+    }
+
+    private fun openShoppingNames() = groceries.filter { !it.done }.map { it.summary }
+
+    fun ingredientOnList(i: org.rothweiler.homeboard.core.Ingredient) = org.rothweiler.homeboard.core.Ingredients.onList(i.item, openShoppingNames())
+
+    /** Adds ingredients to the shopping list (amount goes in the item's quantity). */
+    fun addIngredients(items: List<org.rothweiler.homeboard.core.Ingredient>, store: org.rothweiler.homeboard.core.Store?, done: () -> Unit = {}) =
+        act(if (items.size == 1) "Added 1 item to Shopping" else "Added ${items.size} items to Shopping") {
+            val cal = listCal(ListKind.GROCERY) ?: error("Choose a shopping list first (Shopping tab).")
+            val added = Repo.io {
+                items.map { i ->
+                    val aisle = house.groceryHistory[i.item.lowercase()]?.aisle
+                    Repo.dav.createTask(cal, i.item.replaceFirstChar { it.uppercase() }, null, listOfNotNull(aisle, store?.name), i.amount)
+                }
+            }
+            groceries = groceries + added
+            runCatching {
+                house = Repo.updateHouse { h -> items.fold(h) { acc, i -> acc.recordGrocery(i.item.replaceFirstChar { it.uppercase() }, null, LocalDateTime.now(), store?.name) } }
+            }
+            done()
+        }
+
+    /** Every ingredient of this week's planned dinners that isn't on the shopping list yet (no duplicates). */
+    suspend fun weekIngredientsNeeded(): List<org.rothweiler.homeboard.core.Ingredient> {
+        val ids = mealEvents.mapNotNull { it.recipeId }.distinct()
+        val out = mutableListOf<org.rothweiler.homeboard.core.Ingredient>()
+        for (id in ids) {
+            val r = runCatching { recipe(id) }.getOrNull() ?: continue
+            for (line in r.ingredients) {
+                val i = org.rothweiler.homeboard.core.Ingredients.parse(line)
+                if (ingredientOnList(i)) continue
+                if (out.any { org.rothweiler.homeboard.core.Ingredients.onList(i.item, listOf(it.item)) }) continue
+                out.add(i)
+            }
+        }
+        return out
+    }
+
+    /* ================================================================ chores */
+
+    fun choresOn(d: LocalDate) = org.rothweiler.homeboard.core.Chores.forDay(house, d)
+    fun choresLeftToday() = if (tabVisible("chores")) choresOn(now.toLocalDate()).count { it.done == null } else 0
+
+    fun toggleChore(t: org.rothweiler.homeboard.core.ChoreTask) = act {
+        val done = if (t.done == null) org.rothweiler.homeboard.core.ChoreDone(LocalDateTime.now(), prefs.deviceName) else null
+        house = Repo.updateHouse { it.withChoreDone(t.key, done) }
+    }
+
+    fun saveChore(c: org.rothweiler.homeboard.core.Chore) = act("Saved") {
+        house = Repo.updateHouse { h ->
+            if (h.chores.any { it.id == c.id }) h.copy(chores = h.chores.map { if (it.id == c.id) c else it }) else h.copy(chores = h.chores + c)
+        }
+    }
+
+    fun deleteChore(c: org.rothweiler.homeboard.core.Chore) = act("Chore deleted") {
+        house = Repo.updateHouse { h -> h.copy(chores = h.chores.filter { it.id != c.id }) }
+    }
+
+    /* ================================================================ tabs */
+
+    fun tabVisible(name: String) = name !in house.hiddenTabs
+
+    fun setTabVisible(name: String, on: Boolean) = act {
+        house = Repo.updateHouse { h -> h.copy(hiddenTabs = if (on) h.hiddenTabs - name else h.hiddenTabs + name) }
+    }
+
+    /* ================================================================ trash & recycling */
+
+    fun trashAlert() = house.trash.alert(now)
+
+    fun binsOut(day: LocalDate) = act("Thanks!") {
+        house = Repo.updateHouse { h -> h.copy(trash = h.trash.copy(done = h.trash.done + day).pruned(LocalDate.now())) }
+    }
+
+    fun saveTrash(plan: org.rothweiler.homeboard.core.TrashPlan) = act {
+        house = Repo.updateHouse { h -> h.copy(trash = plan.pruned(LocalDate.now())) }
+    }
+
+    /** The regular pickup date this week (today or later) that a holiday could push back. */
+    fun thisWeeksRegularPickup(): LocalDate? {
+        val t = house.trash
+        val today = LocalDate.now()
+        return (0L..6L).map { today.plusDays(it) }.firstOrNull { d -> (t.trash?.scheduled(d) == true) || (t.recycling?.scheduled(d) == true) }
+    }
+
+    fun toggleDelay() = act {
+        val d = thisWeeksRegularPickup() ?: error("No pickup is scheduled this week.")
+        house = Repo.updateHouse { h ->
+            val delayed = if (d in h.trash.delayed) h.trash.delayed - d else h.trash.delayed + d
+            h.copy(trash = h.trash.copy(delayed = delayed).pruned(LocalDate.now()))
+        }
     }
 }
