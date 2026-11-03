@@ -21,7 +21,7 @@ object CoreChecks {
 
     fun runAll(): Int {
         count = 0
-        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards()
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons()
         return count
     }
 
@@ -271,7 +271,7 @@ END:VCALENDAR
             extra = mapOf("futureThing" to listOf(1L, 2L)),
         ).withLog("m1", LocalDate.now(), "08:00", DoseLog(DoseState.TAKEN, LocalDateTime.of(2026, 11, 2, 8, 5), "Kitchen tablet", null))
             .recordGrocery("Milk", "Dairy", LocalDateTime.of(2026, 11, 1, 10, 0), "Aldi")
-            .copy(stores = listOf(Store("s1", "Aldi", "#ff7a3d"), Store("s2", "Costco", "#2d9cdb")))
+            .copy(stores = listOf(Store("s1", "Aldi", "#ff7a3d", "aldi.us", "store-icons/s1-1.png"), Store("s2", "Costco", "#2d9cdb")))
         val back = House.fromJson(h.toJson())
         eq(back.members, h.members, "members round trip")
         eq(back.meds, h.meds, "meds round trip")
@@ -455,6 +455,27 @@ END:VCALENDAR
         store.delete("family")
         eq(store.load("family"), Board(), "deleted board loads empty")
         eq(House.fromJson(House(boards = listOf(BoardInfo("family", "Family board"))).toJson()).boards.map { it.name }, listOf("Family board"), "board list round trip")
+    }
+
+    fun favicons() {
+        eq(Favicon.siteRoot("aldi.us"), "https://aldi.us/", "bare domain")
+        eq(Favicon.siteRoot("https://www.costco.com/warehouse?x=1"), "https://www.costco.com/", "full address")
+        eq(Favicon.siteRoot("not a site"), null, "junk")
+        val html = """<head><link rel="icon" href="/favicon-32.png" sizes="32x32"><link rel='apple-touch-icon' sizes='180x180' href='img/touch.png'>
+            <link rel="mask-icon" href="/safari.svg"><link rel="stylesheet" href="/a.css"><link href="https://cdn.x.com/i192.png" rel="icon" sizes="192x192"></head>"""
+        eq(Favicon.candidates("https://www.target.com/", html), listOf(
+            "https://www.target.com/img/touch.png", "https://cdn.x.com/i192.png", "https://www.target.com/favicon-32.png",
+            "https://www.target.com/safari.svg", "https://www.target.com/apple-touch-icon.png", "https://www.target.com/favicon.ico"), "icon order")
+        eq(Favicon.candidates("https://aldi.us/", null), listOf("https://aldi.us/apple-touch-icon.png", "https://aldi.us/favicon.ico"), "fallbacks only")
+        // Red logo on white with a little black text: red wins.
+        val px = IntArray(1000) { i -> when { i < 600 -> 0xFFFFFFFF.toInt(); i < 900 -> 0xFFCC0000.toInt() + (i % 3); else -> 0xFF111111.toInt() } }
+        eq(DominantColor.of(px), "#cc0001", "logo color, not the white background")
+        eq(DominantColor.of(IntArray(50) { 0x00000000 }), null, "fully transparent")
+        eq(DominantColor.of(IntArray(50) { 0xFF202020.toInt() }), "#202020", "all-black logo stays black")
+        val blueOnTransparent = IntArray(400) { i -> if (i < 300) 0 else 0xFF0071CE.toInt() }
+        eq(DominantColor.of(blueOnTransparent), "#0071ce", "transparent background ignored")
+        eq(House.fromJson(House(stores = listOf(Store("a", "Aldi", "#ff7a3d", "aldi.us", "store-icons/a-1.png"))).toJson()).stores[0].icon,
+            "store-icons/a-1.png", "store icon round trip")
     }
 
     fun fileUrls() {

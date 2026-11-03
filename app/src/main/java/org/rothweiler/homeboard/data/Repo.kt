@@ -85,6 +85,49 @@ object Repo {
         }
     }
 
+    /**
+     * Finds a website's icon and returns it as a 128×128 PNG. Tries the icons the page declares,
+     * then the usual /apple-touch-icon.png and /favicon.ico, then DuckDuckGo's icon service.
+     */
+    suspend fun fetchFavicon(site: String): ByteArray = withContext(Dispatchers.IO) {
+        val root = org.rothweiler.homeboard.core.Favicon.siteRoot(site) ?: throw DavException("That doesn't look like a website address.")
+        val host = org.rothweiler.homeboard.core.Favicon.host(site)!!
+        val browser = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36"
+        fun readAll(url: String, limit: Long): Pair<String, ByteArray>? = runCatching {
+            val req = okhttp3.Request.Builder().url(url).header("User-Agent", browser).build()
+            httpClient.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) return@use null
+                val bytes = r.body?.byteStream()?.use { ins ->
+                    val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(8192); var n: Int
+                    while (ins.read(buf).also { n = it } > 0) { out.write(buf, 0, n); if (out.size() > limit) break }
+                    out.toByteArray()
+                } ?: return@use null
+                r.request.url.toString() to bytes
+            }
+        }.getOrNull()
+        val page = readAll(root, 600_000)
+        val html = page?.second?.toString(Charsets.UTF_8)
+        val tries = org.rothweiler.homeboard.core.Favicon.candidates(page?.first ?: root, html) +
+            "https://icons.duckduckgo.com/ip3/$host.ico"
+        for (u in tries) {
+            val bytes = readAll(u, 3_000_000)?.second ?: continue
+            val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
+            if (bmp.width < 16 || bmp.height < 16) continue
+            // Fit into a 128×128 square on a transparent background.
+            val size = 128
+            val out = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(out)
+            val scale = minOf(size.toFloat() / bmp.width, size.toFloat() / bmp.height)
+            val w = bmp.width * scale; val h = bmp.height * scale
+            c.drawBitmap(bmp, null, android.graphics.RectF((size - w) / 2, (size - h) / 2, (size + w) / 2, (size + h) / 2),
+                android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG))
+            val png = java.io.ByteArrayOutputStream()
+            out.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, png)
+            return@withContext png.toByteArray()
+        }
+        throw DavException("Couldn't find an icon on $host.")
+    }
+
     /** Runs Nextcloud work off the main thread. */
     suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 

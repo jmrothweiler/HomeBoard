@@ -33,7 +33,13 @@ data class DoseLog(val state: DoseState, val at: LocalDateTime, val by: String?,
 data class GroceryUse(val text: String, val aisle: String?, val count: Int, val last: LocalDateTime?, val store: String? = null)
 
 /** A shop the family buys from. Shopping items are tagged with the store's name. */
-data class Store(val id: String, val name: String, val color: String)
+data class Store(
+    val id: String,
+    val name: String,
+    val color: String,
+    val website: String? = null,
+    val icon: String? = null,   // picture inside the HomeBoard folder, e.g. "store-icons/ab12-1730000000.png"
+)
 
 data class House(
     val members: List<Member> = emptyList(),
@@ -67,7 +73,7 @@ data class House(
             linkedMapOf("state" to l.state.name.lowercase(), "at" to l.at.toString(), "by" to l.by,
                 "snoozeUntil" to l.snoozeUntil?.toString())
         }
-        m["stores"] = stores.map { linkedMapOf("id" to it.id, "name" to it.name, "color" to it.color) }
+        m["stores"] = stores.map { linkedMapOf("id" to it.id, "name" to it.name, "color" to it.color, "website" to it.website, "icon" to it.icon) }
         m["chores"] = ExtraJson.choresOut(chores)
         m["choreDone"] = ExtraJson.doneOut(choreDone)
         m["hiddenTabs"] = hiddenTabs.sorted()
@@ -90,7 +96,7 @@ data class House(
                 },
                 stores = root["stores"].arr().map { it.obj() }.mapNotNull { o ->
                     val id = o.str("id") ?: return@mapNotNull null
-                    Store(id, o.str("name") ?: "?", o.str("color") ?: "#2d9cdb")
+                    Store(id, o.str("name") ?: "?", o.str("color") ?: "#2d9cdb", o.str("website")?.ifBlank { null }, o.str("icon")?.ifBlank { null })
                 },
                 meds = root["meds"].arr().map { it.obj() }.mapNotNull { o ->
                     val id = o.str("id") ?: return@mapNotNull null

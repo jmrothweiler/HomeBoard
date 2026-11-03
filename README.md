@@ -54,7 +54,9 @@ Tip: the wall tablet can use a separate "family" Nextcloud account that everythi
   tablet the week is a time grid; on a phone it's a day-by-day list.
 - **Shopping:** one shared list, split by store. Tap a store to see just its items (grouped by aisle), or
   **All stores** to see everything grouped by store. Items can also be "Any store". Tap a selected store
-  again to rename or remove it; removing a store keeps its items as "Any store".
+  again to rename or remove it; removing a store keeps its items as "Any store". Each store can have an icon: type its
+  website and tap **Get icon from website** (it uses the site's own icon, falling back to DuckDuckGo's
+  icon service), and **Use the icon's color** to match the store's color to its logo.
 
 ## Meals, chores and trash day
 

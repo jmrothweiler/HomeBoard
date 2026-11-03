@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -240,7 +241,7 @@ private fun StoreTabs(vm: HomeViewModel, selected: StoreT?, onSelect: (StoreT?) 
                 val c = hexColor(st.color)
                 val n = open.count { vm.storeOf(it)?.id == st.id }
                 ChipButton("${st.name} · $n", on = selected?.id == st.id, color = c,
-                    leading = { Dot(if (selected?.id == st.id) androidx.compose.ui.graphics.Color.White else c, 10) }) { onSelect(st) }
+                    leading = { StoreIcon(vm, st, 26, if (selected?.id == st.id) androidx.compose.ui.graphics.Color.White else c) }) { onSelect(st) }
             }
             ChipButton("+ Store") { onAdd() }
         }
@@ -263,7 +264,7 @@ private fun ShoppingBody(vm: HomeViewModel, store: StoreT?, done: List<TaskItem>
                 modifier = Modifier.widthIn(min = 240.dp).weight(1f))
             Picker(null, listOf<String?>(null) + AISLES, aisle, { it ?: "Aisle…" }, Modifier.widthIn(min = 150.dp, max = 220.dp)) { aisle = it }
             if (store == null && vm.house.stores.isNotEmpty()) Picker(null, listOf<StoreT?>(null) + vm.house.stores, addTo, { it?.name ?: "Any store" },
-                Modifier.widthIn(min = 150.dp, max = 220.dp), leading = { st -> if (st != null) Dot(hexColor(st.color)) }) { addTo = it }
+                Modifier.widthIn(min = 150.dp, max = 220.dp), leading = { st -> if (st != null) StoreIcon(vm, st, 22) }) { addTo = it }
             Button(onClick = { add() }, enabled = text.isNotBlank(), modifier = Modifier.heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = HB.grocery, contentColor = androidx.compose.ui.graphics.Color.White)) {
                 Text("Add", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
@@ -296,7 +297,7 @@ private fun ShoppingBody(vm: HomeViewModel, store: StoreT?, done: List<TaskItem>
                 (vm.house.stores.map { it.id } + listOf<String?>(null)).filter { it in groups }.forEach { id ->
                     val st = vm.house.stores.firstOrNull { it.id == id }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
-                        Dot(st?.let { hexColor(it.color) } ?: HB.faint, 10)
+                        if (st != null) StoreIcon(vm, st, 22) else Dot(HB.faint, 10)
                         Text((st?.name ?: "Any store").uppercase(), color = st?.let { hexColor(it.color) } ?: HB.muted,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 13.sp)
                     }
@@ -331,9 +332,10 @@ private fun GroceryRow(vm: HomeViewModel, g: TaskItem, showStore: Boolean, onEdi
             textDecoration = if (g.done) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f))
         g.description?.let { Text("× $it", color = HB.muted) }
         if (showStore) vm.storeOf(g)?.let { st ->
-            val c = hexColor(st.color)
-            Text(st.name, color = c, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(c.copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 4.dp))
+            val sc = hexColor(st.color)
+            StoreIcon(vm, st, 22)
+            Text(st.name, color = sc, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(sc.copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 4.dp))
         }
     }
 }
@@ -356,7 +358,7 @@ private fun EditGroceryDialog(vm: HomeViewModel, g: TaskItem, onClose: () -> Uni
                     FieldLabel("Store")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ChipButton("Any store", on = store == null, color = HB.grocery) { store = null }
-                        vm.house.stores.forEach { st -> ChipButton(st.name, on = store?.id == st.id, color = hexColor(st.color)) { store = st } }
+                        vm.house.stores.forEach { st -> ChipButton(st.name, on = store?.id == st.id, color = hexColor(st.color), leading = { StoreIcon(vm, st, 22) }) { store = st } }
                     }
                 }
                 FieldLabel("Aisle")
@@ -382,6 +384,10 @@ private val STORE_COLORS = listOf("#2d9cdb", "#f0444f", "#ff7a3d", "#8b5cf6", "#
 private fun StoreDialog(vm: HomeViewModel, st: StoreT?, onSaved: (StoreT) -> Unit, onDeleted: () -> Unit = {}, onClose: () -> Unit) {
     var name by remember { mutableStateOf(st?.name ?: "") }
     var color by remember { mutableStateOf(st?.color ?: STORE_COLORS[vm.house.stores.size % STORE_COLORS.size]) }
+    var website by remember { mutableStateOf(st?.website ?: "") }
+    var icon by remember { mutableStateOf(st?.icon) }
+    var fetching by remember { mutableStateOf(false) }
+    val id = remember { st?.id ?: org.rothweiler.homeboard.core.House.newId() }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(if (st == null) "Add a store" else "Edit store") },
@@ -398,12 +404,38 @@ private fun StoreDialog(vm: HomeViewModel, st: StoreT?, onSaved: (StoreT) -> Uni
                     }
                     CustomColorSwatch(color, STORE_COLORS, 46.dp) { color = it }
                 }
+                // Offer the icon's own main color once there is an icon.
+                val iconColor by androidx.compose.runtime.produceState<String?>(null, icon) {
+                    value = if (icon == null) null else vm.iconColor(StoreT(id, name, color, website, icon))
+                }
+                iconColor?.let { ic ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.size(32.dp).clip(CircleShape).background(hexColor(ic))
+                            .border(3.dp, if (ic.equals(color, ignoreCase = true)) HB.text else androidx.compose.ui.graphics.Color.Transparent, CircleShape))
+                        TextButton(onClick = { color = ic }) { Text(if (ic.equals(color, ignoreCase = true)) "Using the icon's color" else "Use the icon's color", color = hexColor(ic)) }
+                    }
+                }
+                FieldLabel("Icon (optional)")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StoreIcon(vm, StoreT(id, name.ifBlank { "?" }, color, website, icon), 52)
+                    OutlinedTextField(website, { website = it }, label = { Text("Store website, e.g. aldi.us") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri), modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PlainButton(if (fetching) "Getting icon…" else "Get icon from website") {
+                        if (!fetching && website.isNotBlank()) {
+                            fetching = true
+                            vm.fetchStoreIcon(StoreT(id, name, color, website, icon), website) { got -> icon = got.icon; fetching = false }
+                        }
+                    }
+                    if (icon != null) TextButton(onClick = { icon = null }) { Text("Remove icon", color = HB.muted) }
+                }
                 if (st != null) Text("Removing a store keeps its items on the list as \"Any store\".", color = HB.faint, fontSize = 13.sp)
             }
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
-                val saved = StoreT(st?.id ?: org.rothweiler.homeboard.core.House.newId(), name.trim(), color)
+                val saved = StoreT(id, name.trim(), color, website.trim().ifEmpty { null }, icon)
                 vm.saveStore(saved); onSaved(saved); onClose()
             }) { Text("Save") }
         },
@@ -431,5 +463,26 @@ fun SharedListWarning(vm: HomeViewModel, kind: ListKind) {
             PlainButton("Choose another list") { vm.clearList(kind) }
         }
         Text("Nothing is deleted. Items already on \"$name\" stay there.", color = HB.faint, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/**
+ * A store's icon (fetched from its website) in a small white circle with a ring in the store's color,
+ * or just a colored dot when it has no icon.
+ */
+@Composable
+fun StoreIcon(vm: HomeViewModel, st: StoreT, size: Int, dotColor: androidx.compose.ui.graphics.Color? = null) {
+    val url = vm.storeIconUrl(st)
+    val bmp by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, url) {
+        value = url?.let { org.rothweiler.homeboard.data.Repo.image(it)?.asImageBitmap() }
+    }
+    val image = bmp
+    if (image == null) {
+        Dot(dotColor ?: hexColor(st.color), maxOf(10, size / 2))
+    } else {
+        Box(Modifier.size(size.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.White)
+            .border(1.5.dp, hexColor(st.color), CircleShape).padding((size / 8).dp), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Image(image, st.name, Modifier.fillMaxWidth())
+        }
     }
 }

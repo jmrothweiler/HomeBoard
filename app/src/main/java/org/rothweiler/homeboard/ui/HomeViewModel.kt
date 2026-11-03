@@ -291,6 +291,29 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (old != null && old.name != st.name) retagStore(old.name, st.name)
     }
 
+    /** Address of a store's icon in Nextcloud (needs the sign-in), or null if it has none. */
+    fun storeIconUrl(st: org.rothweiler.homeboard.core.Store?): String? =
+        st?.icon?.let { runCatching { Repo.dav.fileUrl("${prefs.houseFolder}/$it") }.getOrNull() }
+
+    /** The main color of a store's icon, as "#rrggbb" (null if it has no icon). */
+    suspend fun iconColor(st: org.rothweiler.homeboard.core.Store): String? {
+        val url = storeIconUrl(st) ?: return null
+        val bmp = Repo.image(url) ?: return null
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val px = IntArray(bmp.width * bmp.height)
+            bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+            org.rothweiler.homeboard.core.DominantColor.of(px)
+        }
+    }
+
+    /** Downloads the website's icon, saves it in HomeBoard/store-icons/ and hands back the store with it set. */
+    fun fetchStoreIcon(st: org.rothweiler.homeboard.core.Store, website: String, onDone: (org.rothweiler.homeboard.core.Store) -> Unit) = act("Icon found") {
+        val png = Repo.fetchFavicon(website)
+        val rel = "store-icons/${st.id}-${System.currentTimeMillis() / 1000}.png"
+        Repo.putBytes("${prefs.houseFolder}/$rel", png, "image/png")
+        onDone(st.copy(website = website.trim(), icon = rel))
+    }
+
     fun deleteStore(st: org.rothweiler.homeboard.core.Store) = act("Store removed") {
         house = Repo.updateHouse { h -> h.copy(stores = h.stores.filter { it.id != st.id }) }
         retagStore(st.name, null)   // its items stay on the list as "Any store"

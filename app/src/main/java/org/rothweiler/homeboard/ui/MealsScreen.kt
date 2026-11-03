@@ -397,7 +397,7 @@ private fun IngredientPicker(vm: HomeViewModel, items: List<Ingredient>, onAdded
     val n = checked.values.count { it }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
         if (vm.house.stores.isNotEmpty()) Picker(null, listOf<Store?>(null) + vm.house.stores, store, { it?.name ?: "Any store" },
-            Modifier.widthIn(min = 150.dp, max = 220.dp), leading = { s -> if (s != null) Dot(hexColor(s.color)) }) { store = it }
+            Modifier.widthIn(min = 150.dp, max = 220.dp), leading = { s -> if (s != null) StoreIcon(vm, s, 22) }) { store = it }
         MealButton(if (n == 0) "Nothing selected" else "Add $n to Shopping", Modifier.weight(1f), color = HB.grocery, enabled = n > 0) {
             vm.addIngredients(items.filterIndexed { i, _ -> checked[i] == true }, store, onAdded)
         }
