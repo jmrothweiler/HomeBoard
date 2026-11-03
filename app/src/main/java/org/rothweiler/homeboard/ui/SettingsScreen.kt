@@ -80,6 +80,15 @@ fun SettingsScreen(vm: HomeViewModel, wide: Boolean, onWallModeChanged: () -> Un
 
     val device: @Composable () -> Unit = {
         Section("This device", tint = HB.today) {
+            Text("Display size", fontSize = 18.sp, modifier = Modifier.padding(top = 4.dp))
+            Text("Makes everything smaller on this device: text, buttons and spacing.", color = HB.muted, fontSize = 14.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)) {
+                listOf("large" to "Large", "medium" to "Medium", "small" to "Small").forEach { (k, l) ->
+                    ChipButton(l, on = vm.displaySize == k, color = HB.today) { vm.chooseDisplaySize(k) }
+                }
+            }
+            Divider()
             ToggleRow("Wall display mode",
                 "Keeps the screen on, shows full-screen medication alerts for everyone with a chime, and dims at night.",
                 prefs.wallMode) { prefs.wallMode = it; vm.settingsChanged(); onWallModeChanged() }

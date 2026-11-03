@@ -36,6 +36,9 @@ class Prefs(ctx: Context) {
     var monthFirstDay: Int get() = sp.getInt("monthFirstDay", 7); set(v) = sp.edit().putInt("monthFirstDay", v).apply()
     var weekFirstDay: Int get() = sp.getInt("weekFirstDay", 7); set(v) = sp.edit().putInt("weekFirstDay", v).apply()
 
+    /** Display size on this device: "large" (default), "medium" or "small". */
+    var displaySize: String get() = str("displaySize") ?: "large"; set(v) = put("displaySize", v)
+
     /** Nextcloud calendar that holds the dinner plan. */
     var mealsCalendar: String? get() = str("mealsCalendar"); set(v) = put("mealsCalendar", v)
     var deviceName: String get() = str("deviceName") ?: (Build.MODEL ?: "Android"); set(v) = put("deviceName", v)

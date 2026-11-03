@@ -52,6 +52,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     var problem by mutableStateOf<String?>(null)        // persistent sync problem, shown as a banner
     var message by mutableStateOf<String?>(null)        // one-off snackbar text
     var settingsVersion by mutableStateOf(0)             // bumps when device settings change
+    var displaySize by mutableStateOf(prefs.displaySize)
+
+    fun chooseDisplaySize(size: String) {
+        prefs.displaySize = size
+        displaySize = size
+    }
 
     private var eventsLoadedAt: LocalDateTime? = null
     private var refreshJob: Job? = null

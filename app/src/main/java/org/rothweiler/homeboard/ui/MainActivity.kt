@@ -134,8 +134,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             HomeBoardTheme {
-                if (!vm.signedIn) LoginScreen(vm)
-                else HomeBoardUi(vm, wallMode.value, openRequest, onWallModeChanged = { applyWallMode() }, setDim = ::setDim)
+                // Display size: shrink everything (spacing, text, icons) together by scaling the screen density.
+                val scale = when (vm.displaySize) { "small" -> 0.78f; "medium" -> 0.89f; else -> 1f }
+                val base = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density * scale, base.fontScale)
+                ) {
+                    if (!vm.signedIn) LoginScreen(vm)
+                    else HomeBoardUi(vm, wallMode.value, openRequest, onWallModeChanged = { applyWallMode() }, setDim = ::setDim)
+                }
             }
         }
 
