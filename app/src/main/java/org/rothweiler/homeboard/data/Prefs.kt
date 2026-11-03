@@ -32,6 +32,10 @@ class Prefs(ctx: Context) {
     var nightEnd: String get() = str("nightEnd") ?: "06:30"; set(v) = put("nightEnd", v)
     /** Calendar shows a week instead of a month (remembered per device). */
     var calendarWeek: Boolean get() = sp.getBoolean("calendarWeek", false); set(v) = sp.edit().putBoolean("calendarWeek", v).apply()
+    /** First day of the week (ISO: 1 = Monday … 7 = Sunday) for the month grid and for week views. */
+    var monthFirstDay: Int get() = sp.getInt("monthFirstDay", 7); set(v) = sp.edit().putInt("monthFirstDay", v).apply()
+    var weekFirstDay: Int get() = sp.getInt("weekFirstDay", 7); set(v) = sp.edit().putInt("weekFirstDay", v).apply()
+
     /** Nextcloud calendar that holds the dinner plan. */
     var mealsCalendar: String? get() = str("mealsCalendar"); set(v) = put("mealsCalendar", v)
     var deviceName: String get() = str("deviceName") ?: (Build.MODEL ?: "Android"); set(v) = put("deviceName", v)

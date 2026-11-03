@@ -139,6 +139,11 @@ fun SettingsScreen(vm: HomeViewModel, wide: Boolean, onWallModeChanged: () -> Un
 
     val calendars: @Composable () -> Unit = {
         Section("Calendars to show", tint = HB.calendar) {
+            FirstDayPicker("Month view starts on", prefs.monthFirstDay) { vm.setFirstDay(true, it) }
+            FirstDayPicker("Week view starts on", prefs.weekFirstDay) { vm.setFirstDay(false, it) }
+            Text("Week views include the calendar week and the Meals plan. Saved on this device.", color = HB.faint, fontSize = 13.sp,
+                modifier = Modifier.padding(bottom = 8.dp))
+            Divider()
             val evCals = vm.calendars.filter { it.hasEvents }
             if (evCals.isEmpty()) Empty("Loading…")
             evCals.forEach { c ->
@@ -341,3 +346,14 @@ private fun PickupEditor(label: String, icon: Int, color: Color, p: org.rothweil
     }
 }
 
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FirstDayPicker(label: String, current: Int, onPick: (Int) -> Unit) {
+    Text(label, fontSize = 17.sp, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+        listOf(7 to "Sunday", 1 to "Monday").forEach { (d, l) ->
+            ChipButton(l, on = current == d, color = HB.calendar) { onPick(d) }
+        }
+    }
+}

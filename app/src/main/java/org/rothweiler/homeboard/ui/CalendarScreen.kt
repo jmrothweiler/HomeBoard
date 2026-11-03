@@ -59,13 +59,17 @@ fun CalendarScreen(vm: HomeViewModel, wide: Boolean, openEvent: (CalEvent) -> Un
     var selected by remember { mutableStateOf(LocalDate.now()) }
     val month = vm.month
     val start = vm.monthGridStart(month)
-    val weeks = (((month.atDay(1).dayOfWeek.value % 7) + month.lengthOfMonth() + 6) / 7)
+    @Suppress("UNUSED_VARIABLE") val settingsV = vm.settingsVersion   // redraw when the first weekday changes
+    val firstDay = org.rothweiler.homeboard.data.Repo.prefs.monthFirstDay
+    val lead = (month.atDay(1).dayOfWeek.value - firstDay + 7) % 7
+    val weeks = (lead + month.lengthOfMonth() + 6) / 7
+    val dow = (0..6).map { DOW[(firstDay % 7 + it) % 7] }   // DOW is Sunday-first
     val today = LocalDate.now()
 
     val grid: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DOW.forEach { Text(it.uppercase(), color = HB.muted, fontSize = 13.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                dow.forEach { Text(it.uppercase(), color = HB.muted, fontSize = 13.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             }
             for (w in 0 until weeks) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

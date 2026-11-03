@@ -41,7 +41,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     var month by mutableStateOf(YearMonth.now())
     var monthEvents by mutableStateOf<List<CalEvent>>(emptyList())
     var weekView by mutableStateOf(Repo.prefs.calendarWeek)
-    var weekStart by mutableStateOf(sundayOf(LocalDate.now()))
+    var weekStart by mutableStateOf(weekStartOf(LocalDate.now()))
     var weekEvents by mutableStateOf<List<CalEvent>>(emptyList())
     var todos by mutableStateOf<List<TaskItem>>(emptyList())
     var groceries by mutableStateOf<List<TaskItem>>(emptyList())
@@ -110,10 +110,23 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun monthGridStart(m: YearMonth): LocalDate {
         val first = m.atDay(1)
-        return first.minusDays((first.dayOfWeek.value % 7).toLong())   // weeks start on Sunday
+        return startOfWeek(first, prefs.monthFirstDay)
     }
 
-    fun sundayOf(d: LocalDate): LocalDate = d.minusDays((d.dayOfWeek.value % 7).toLong())
+    /** The first day of the week containing [d], when weeks begin on ISO weekday [first]. */
+    fun startOfWeek(d: LocalDate, first: Int): LocalDate = d.minusDays(((d.dayOfWeek.value - first + 7) % 7).toLong())
+
+    /** Start of [d]'s week for the week views (Calendar week, Meals). */
+    fun weekStartOf(d: LocalDate): LocalDate = startOfWeek(d, prefs.weekFirstDay)
+
+    /** Changes the first day of the week for the month grid or the week views. */
+    fun setFirstDay(forMonth: Boolean, isoDay: Int) {
+        if (forMonth) prefs.monthFirstDay = isoDay else prefs.weekFirstDay = isoDay
+        weekStart = weekStartOf(weekStart.plusDays(3))
+        mealsWeekStart = weekStartOf(mealsWeekStart.plusDays(3))
+        settingsVersion++
+        act { loadMonth(); runCatching { loadMeals() } }
+    }
 
     /** Loads both the visible month and the visible week. */
     private suspend fun loadMonth() {
@@ -123,7 +136,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun showWeek(start: LocalDate) {
-        weekStart = sundayOf(start)
+        weekStart = weekStartOf(start)
         viewModelScope.launch {
             try { weekEvents = loadEvents(weekStart, weekStart.plusDays(7)) } catch (e: Exception) { message = e.message }
         }
@@ -492,7 +505,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     var recipesLoaded by mutableStateOf(false)
     var cookbookProblem by mutableStateOf<String?>(null)
     val recipeCache = androidx.compose.runtime.mutableStateMapOf<String, org.rothweiler.homeboard.core.Recipe>()
-    var mealsWeekStart by mutableStateOf(sundayOf(LocalDate.now()))
+    var mealsWeekStart by mutableStateOf(weekStartOf(LocalDate.now()))
     var mealEvents by mutableStateOf<List<CalEvent>>(emptyList())
     var todayDinners by mutableStateOf<List<CalEvent>>(emptyList())
 
@@ -514,7 +527,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun showMealsWeek(start: LocalDate) {
-        mealsWeekStart = sundayOf(start)
+        mealsWeekStart = weekStartOf(start)
         act { loadMeals() }
     }
 
