@@ -301,6 +301,7 @@ private fun MemberDialog(vm: HomeViewModel, m: Member?, onClose: () -> Unit) {
                             .border(3.dp, if (c == color) HB.text else Color.Transparent, CircleShape)
                             .clickable { color = c })
                     }
+                    CustomColorSwatch(color, HB.swatches) { color = it }
                 }
             }
         },

@@ -396,6 +396,7 @@ private fun StoreDialog(vm: HomeViewModel, st: StoreT?, onSaved: (StoreT) -> Uni
                             .border(3.dp, if (c == color) HB.text else androidx.compose.ui.graphics.Color.Transparent, CircleShape)
                             .clickable { color = c })
                     }
+                    CustomColorSwatch(color, STORE_COLORS, 46.dp) { color = it }
                 }
                 if (st != null) Text("Removing a store keeps its items on the list as \"Any store\".", color = HB.faint, fontSize = 13.sp)
             }

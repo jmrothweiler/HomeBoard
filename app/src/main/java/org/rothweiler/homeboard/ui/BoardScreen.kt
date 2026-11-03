@@ -223,6 +223,7 @@ fun BoardScreen(vm: HomeViewModel, wide: Boolean, initialBoard: String? = null) 
                         Box(Modifier.size(34.dp).clip(CircleShape).background(hexColor(c))
                             .border(if (c == ink) 3.dp else 0.dp, if (c == ink) HB.text else Color.Transparent, CircleShape).clickable { ink = c })
                     }
+                    CustomColorSwatch(ink, INKS, 34.dp) { ink = it }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(46.dp)) {
                     SIZES.forEach { sz ->
@@ -392,6 +393,7 @@ private fun NoteDialog(note: Note?, onDelete: (() -> Unit)? = null, onDone: (Str
                         Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(hexColor(c))
                             .border(3.dp, if (c == color) HB.text else Color.Transparent, RoundedCornerShape(8.dp)).clickable { color = c })
                     }
+                    CustomColorSwatch(color, NOTE_COLORS, 44.dp, RoundedCornerShape(8.dp)) { color = it }
                 }
             }
         },
