@@ -139,6 +139,16 @@ fun TodayScreen(vm: HomeViewModel, wide: Boolean, go: (Screen) -> Unit, openEven
             if (doses.isNotEmpty() && vm.tabVisible("meds")) Section("Medications", tint = HB.meds, action = { TextButton(onClick = { go(Screen.MEDS) }) { Text("All", color = HB.meds) } }) {
                 doses.forEachIndexed { i, d -> if (i > 0) Divider(); DoseRow(vm, d) }
             }
+            if (vm.tabVisible("board")) {
+                val first = vm.boardList().first()
+                Section(first.name, tint = HB.board, action = { TextButton(onClick = { go(Screen.BOARD) }) { Text("Open", color = HB.board) } }) {
+                    Box(Modifier.clickable { go(Screen.BOARD) }) { BoardPreview(vm, first.id) }
+                    vm.boardContents[first.id]?.let { b ->
+                        if (b.updatedAt != null) Text("Updated ${fmtTime(b.updatedAt.toLocalTime())}${b.updatedBy?.let { " by $it" } ?: ""}",
+                            color = HB.muted, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+            }
             if (vm.tabVisible("todo")) Section("To-Do", tint = HB.todo, action = { TextButton(onClick = { go(Screen.TODO) }) { Text("All (${openTodos.size})", color = HB.todo) } }) {
                 if (vm.listCal(ListKind.TODO) == null) Empty("No to-do list chosen yet. Open To-Do to set one up.")
                 else if (openTodos.isEmpty()) Empty("All caught up.")

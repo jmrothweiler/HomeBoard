@@ -66,12 +66,16 @@ fun ListSetup(vm: HomeViewModel, kind: ListKind) {
                 "Everyone in the house should pick the same list — share it from Nextcloud first if it belongs to someone else.",
             color = HB.muted, modifier = Modifier.padding(bottom = 10.dp),
         )
+        val otherKind = if (kind == ListKind.TODO) ListKind.GROCERY else ListKind.TODO
+        val usedByOther = vm.listCal(otherKind)?.href
         lists.forEach { c ->
-            ListRow(onClick = { vm.chooseList(kind, c) }) {
+            val taken = c.href == usedByOther
+            ListRow(onClick = if (taken) null else ({ vm.chooseList(kind, c) })) {
                 Dot(hexColor(c.color))
-                Text(c.name, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                Text(c.name, fontSize = 18.sp, modifier = Modifier.weight(1f), color = if (taken) HB.faint else HB.text)
                 if (c.readOnly) Text("read only", color = HB.faint)
-                Text("Use", color = HB.accent)
+                if (taken) Text("used for ${if (otherKind == ListKind.TODO) "To-Do" else "Shopping"}", color = HB.faint)
+                else Text("Use", color = HB.accent)
             }
             Divider()
         }
@@ -122,6 +126,7 @@ fun TodoScreen(vm: HomeViewModel) {
         ScreenTitle("To-Do") {
             if (done > 0) TextButton(onClick = { vm.clearDone(ListKind.TODO) }) { Text("Clear finished ($done)", color = HB.accent) }
         }
+        SharedListWarning(vm, ListKind.TODO)
         if (vm.listCal(ListKind.TODO) == null) ListSetup(vm, ListKind.TODO) else TodoBody(vm, filter, { filter = it }, onEdit = { editing = it })
     }
     editing?.let { t -> EditTodoDialog(vm, t) { editing = null } }
@@ -209,6 +214,7 @@ fun GroceryScreen(vm: HomeViewModel) {
             val allDone = vm.groceries.count { it.done }
             if (allDone > 0) TextButton(onClick = { vm.clearDone(ListKind.GROCERY) }) { Text("Clear checked ($allDone)", color = HB.grocery) }
         }
+        SharedListWarning(vm, ListKind.GROCERY)
         if (vm.listCal(ListKind.GROCERY) == null) ListSetup(vm, ListKind.GROCERY)
         else {
             StoreTabs(vm, store, onSelect = { st -> if (st != null && st.id == storeId) editingStore = st else storeId = st?.id },
@@ -402,4 +408,22 @@ private fun StoreDialog(vm: HomeViewModel, st: StoreT?, onSaved: (StoreT) -> Uni
             }
         },
     )
+}
+
+/** Shown on To-Do and Shopping when both use the same Nextcloud list. */
+@Composable
+fun SharedListWarning(vm: HomeViewModel, kind: ListKind) {
+    if (!vm.listsShared()) return
+    val name = vm.listCal(kind)?.name ?: "the same list"
+    Section("Same list as ${if (kind == ListKind.TODO) "Shopping" else "To-Do"}", tint = HB.bad) {
+        Text("To-Do and Shopping are both using the Nextcloud list \"$name\", so they show the same items. " +
+            "Give ${if (kind == ListKind.TODO) "To-Do" else "Shopping"} its own list:", fontSize = 16.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 10.dp)) {
+            PrimaryButton("Create a new ${if (kind == ListKind.TODO) "To-Do" else "Shopping"} list") {
+                vm.clearList(kind); vm.createList(kind, if (kind == ListKind.TODO) "HomeBoard To-Do" else "Shopping")
+            }
+            PlainButton("Choose another list") { vm.clearList(kind) }
+        }
+        Text("Nothing is deleted. Items already on \"$name\" stay there.", color = HB.faint, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+    }
 }

@@ -21,7 +21,7 @@ object CoreChecks {
 
     fun runAll(): Int {
         count = 0
-        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients()
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards()
         return count
     }
 
@@ -207,6 +207,7 @@ END:VCALENDAR
                     files[path] = body!! to ((now?.second ?: 0) + 1)
                     HttpResult(if (now == null) 201 else 204, emptyMap(), "")
                 }
+                "DELETE" -> { files.remove(path); HttpResult(204, emptyMap(), "") }
                 "MKCOL" -> { files[path.trimEnd('/') + "/"] = "" to 0; HttpResult(201, emptyMap(), "") }
                 else -> HttpResult(405, emptyMap(), "")
             }
@@ -425,6 +426,35 @@ END:VCALENDAR
         check(Ingredients.onList("limes", listOf("Lime")), "plural matches list")
         check(Ingredients.onList("shredded cheese", listOf("Cheese")), "partial match")
         check(!Ingredients.onList("salsa", listOf("Milk", "Eggs")), "not on list")
+    }
+
+    fun boards() {
+        val st = Stroke("s1", "#ff0000", 8, Tool.PEN, listOf(0, 0, 5000, 5000, 10000, 0), "Mom", LocalDateTime.of(2026, 11, 3, 8, 0))
+        val note = Note("n1", 100, 200, "Pizza, Friday?\nYes", "#fff3a3", "Mom", null)
+        val b = Board(listOf(st), listOf(note))
+        val back = Board.fromJson(b.toJson())
+        eq(back.strokes, b.strokes, "strokes round trip"); eq(back.notes, b.notes, "notes round trip")
+        eq(BoardGeometry.hit(listOf(st), 2500, 2600, 150), setOf("s1"), "eraser hits the line")
+        eq(BoardGeometry.hit(listOf(st), 9000, 9000, 150), emptySet<String>(), "eraser misses")
+        eq(BoardGeometry.simplify(listOf(0, 0, 1, 1, 2, 2, 100, 100, 101, 101)), listOf(0, 0, 100, 100, 101, 101), "simplify keeps ends")
+        // Two devices drawing at once: both strokes survive.
+        val fake = FakeNextcloud()
+        val store = BoardStore(DavClient(fake, "https://cloud.example.com"), "HomeBoard")
+        store.apply("family", listOf(BoardOp.AddStroke(st)), "tablet")
+        fake.interfereOnce = {
+            val k = fake.files.keys.first { it.endsWith("family.json") }
+            val other = BoardOp.AddStroke(st.copy(id = "s2")).apply(Board.fromJson(fake.files[k]!!.first))
+            fake.files[k] = other.toJson() to (fake.files[k]!!.second + 1)
+        }
+        store.apply("family", listOf(BoardOp.PutNote(note)), "phone")
+        val merged = store.load("family")
+        eq(merged.strokes.map { it.id }, listOf("s1", "s2"), "concurrent strokes kept")
+        eq(merged.notes.size, 1, "note kept"); eq(merged.updatedBy, "phone", "who changed it")
+        eq(store.apply("family", listOf(BoardOp.RemoveStrokes(setOf("s1")), BoardOp.PutNote(note.copy(text = "Moved", x = 9000))), null).let { it.strokes.size to it.notes[0].text }, 1 to "Moved", "remove + edit")
+        eq(store.apply("family", listOf(BoardOp.Clear), null).strokes, emptyList<Stroke>(), "clear")
+        store.delete("family")
+        eq(store.load("family"), Board(), "deleted board loads empty")
+        eq(House.fromJson(House(boards = listOf(BoardInfo("family", "Family board"))).toJson()).boards.map { it.name }, listOf("Family board"), "board list round trip")
     }
 
     fun fileUrls() {

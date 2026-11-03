@@ -45,6 +45,7 @@ data class House(
     val choreDone: Map<String, ChoreDone> = emptyMap(),       // key: choreId|yyyy-MM-dd|memberId
     val hiddenTabs: Set<String> = DEFAULT_HIDDEN_TABS,        // tab names switched off for the household
     val trash: TrashPlan = TrashPlan(),
+    val boards: List<BoardInfo> = emptyList(),
     val extra: Map<String, Any?> = emptyMap(),            // unknown keys from newer versions, kept as-is
 ) {
     fun member(id: String?) = members.firstOrNull { it.id == id }
@@ -71,6 +72,7 @@ data class House(
         m["choreDone"] = ExtraJson.doneOut(choreDone)
         m["hiddenTabs"] = hiddenTabs.sorted()
         m["trash"] = ExtraJson.trashOut(trash)
+        m["boards"] = boards.map { linkedMapOf("id" to it.id, "name" to it.name) }
         m["groceryHistory"] = groceryHistory.mapValues { (_, g) ->
             linkedMapOf("text" to g.text, "aisle" to g.aisle, "count" to g.count, "last" to g.last?.toString(), "store" to g.store)
         }
@@ -80,7 +82,7 @@ data class House(
     companion object {
         fun fromJson(text: String): House {
             val root = Json.parse(text).obj()
-            val known = setOf("version", "members", "stores", "meds", "log", "groceryHistory", "chores", "choreDone", "hiddenTabs", "trash")
+            val known = setOf("version", "members", "stores", "meds", "log", "groceryHistory", "chores", "choreDone", "hiddenTabs", "trash", "boards")
             return House(
                 members = root["members"].arr().map { it.obj() }.mapNotNull { o ->
                     val id = o.str("id") ?: return@mapNotNull null
@@ -117,6 +119,7 @@ data class House(
                 choreDone = ExtraJson.done(root["choreDone"]),
                 hiddenTabs = if ("hiddenTabs" in root) root["hiddenTabs"].arr().mapNotNull { it as? String }.toSet() else DEFAULT_HIDDEN_TABS,
                 trash = ExtraJson.trash(root["trash"]),
+                boards = root["boards"].arr().map { it.obj() }.mapNotNull { o -> o.str("id")?.let { BoardInfo(it, o.str("name") ?: "Board") } },
                 extra = root.filterKeys { it !in known },
             )
         }

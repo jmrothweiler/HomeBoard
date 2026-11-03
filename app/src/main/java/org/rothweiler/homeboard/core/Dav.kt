@@ -338,6 +338,11 @@ ${if (color != null) "<ic:calendar-color>$color</ic:calendar-color>" else ""}
         return true
     }
 
+    fun deleteFile(path: String) {
+        val r = http.execute("DELETE", fileUrl(path))
+        if (r.code != 404) check(r, "deleting $path", 200, 204)
+    }
+
     fun makeFolders(dir: String) {
         var cur = ""
         for (part in dir.split('/').filter { it.isNotEmpty() }) {

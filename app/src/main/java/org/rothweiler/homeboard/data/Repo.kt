@@ -1,6 +1,8 @@
 package org.rothweiler.homeboard.data
 
 import android.content.Context
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.rothweiler.homeboard.core.DavClient
@@ -59,6 +61,27 @@ object Repo {
                     android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 }
             }.getOrNull()?.also { images.put(url, it) }
+        }
+    }
+
+    val boards: org.rothweiler.homeboard.core.BoardStore get() = org.rothweiler.homeboard.core.BoardStore(dav, prefs.houseFolder)
+
+    /** Uploads a binary file (e.g. a PNG) into the user's Nextcloud files. */
+    suspend fun putBytes(path: String, bytes: ByteArray, contentType: String) = withContext(Dispatchers.IO) {
+        val d = dav
+        d.makeFolders(path.trim('/').substringBeforeLast('/', ""))
+        val p = prefs
+        val req = okhttp3.Request.Builder().url(d.fileUrl(path))
+            .header("Authorization", okhttp3.Credentials.basic(p.login ?: "", p.appPassword ?: "", Charsets.UTF_8))
+            .header("User-Agent", USER_AGENT)
+            .put(bytes.toRequestBody(contentType.toMediaType()))
+            .build()
+        try {
+            httpClient.newCall(req).execute().use { r ->
+                if (r.code !in 200..299) throw DavException("Nextcloud answered ${r.code} while saving the picture.")
+            }
+        } catch (e: java.io.IOException) {
+            throw DavException("Couldn't reach Nextcloud. Check the Wi-Fi connection.")
         }
     }
 

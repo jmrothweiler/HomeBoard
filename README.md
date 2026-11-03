@@ -13,6 +13,7 @@ everyone's phone, and every device stays in sync.
 | Shopping list | Another Nextcloud **Tasks** list (store and aisle = tags) | Nextcloud Tasks app |
 | Dinner plan | A Nextcloud calendar (e.g. "Meals"), one event per dinner | Nextcloud Calendar, phone calendars |
 | Recipes | The Nextcloud **Cookbook** app | Cookbook app |
+| Whiteboards | `HomeBoard/boards/*.json` (pictures in `HomeBoard/Board pictures/`) | Nextcloud Files |
 | People, stores, medications, dose log, chores, trash schedule, tabs, shopping history | `HomeBoard/house.json` in Files | Nextcloud Files |
 
 Nothing is stored only on a device, so a phone can be lost or replaced without losing anything.
@@ -68,7 +69,13 @@ Tip: the wall tablet can use a separate "family" Nextcloud account that everythi
 - **Trash & recycling:** set the pickup days in **Settings → Trash & recycling**. Today shows a banner the
   evening before (from 5 PM) and on pickup morning until someone taps **Bins are out**. **Delay a day**
   handles holiday weeks.
-- **Settings → Tabs** turns To-Do, Shopping, Meals, Chores and Meds on or off for the whole household.
+- **Board:** a family whiteboard. Draw with a finger (pen, highlighter, eraser, 8 colors, 3 sizes), add
+  sticky notes (drag to move, tap to edit), and keep several boards. Boards are saved in
+  `HomeBoard/boards/` and sync between devices within seconds. **Save as picture** puts a PNG in
+  `HomeBoard/Board pictures/`.
+- **Settings → Tabs** turns To-Do, Shopping, Meals, Chores, Board and Meds on or off for the whole household.
+- If To-Do and Shopping ever show the same items, they're pointed at the same Nextcloud list; the app shows
+  a warning with a one-tap fix.
 
 ## The wall tablet
 

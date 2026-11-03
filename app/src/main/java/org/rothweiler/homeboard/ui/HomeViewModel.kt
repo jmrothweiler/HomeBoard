@@ -294,7 +294,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (kind == ListKind.TODO) todos = todos.filter { !it.done } else groceries = groceries.filter { !it.done }
     }
 
+    /** True when To-Do and Shopping point at the same Nextcloud list (they'd show the same items). */
+    fun listsShared(): Boolean = prefs.todoList != null && prefs.todoList == prefs.groceryList
+
     fun chooseList(kind: ListKind, cal: CalendarInfo) {
+        val other = if (kind == ListKind.TODO) prefs.groceryList else prefs.todoList
+        if (cal.href == other) {
+            message = "\"${cal.name}\" is already used for ${if (kind == ListKind.TODO) "Shopping" else "To-Do"}. Pick or create a different list."
+            return
+        }
         if (kind == ListKind.TODO) prefs.todoList = cal.href else prefs.groceryList = cal.href
         settingsVersion++
         act { loadLists() }
@@ -661,5 +669,89 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val delayed = if (d in h.trash.delayed) h.trash.delayed - d else h.trash.delayed + d
             h.copy(trash = h.trash.copy(delayed = delayed).pruned(LocalDate.now()))
         }
+    }
+
+    /* ================================================================ whiteboards */
+
+    val boardContents = androidx.compose.runtime.mutableStateMapOf<String, org.rothweiler.homeboard.core.Board>()
+    private val myStrokes = HashMap<String, ArrayDeque<String>>()   // this device's strokes, for Undo
+    private val boardLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Name shown on notes and strokes: the device name (e.g. "Kitchen tablet"). */
+    fun noteAuthor(): String = prefs.deviceName
+
+    fun boardList(): List<org.rothweiler.homeboard.core.BoardInfo> =
+        house.boards.ifEmpty { listOf(org.rothweiler.homeboard.core.BoardInfo("family", "Family board")) }
+
+    fun loadBoard(id: String) {
+        viewModelScope.launch {
+            if (boardLock.isLocked) return@launch     // a save is in flight; it brings the latest copy back
+            try { boardContents[id] = Repo.io { Repo.boards.load(id) } } catch (e: Exception) { message = e.message }
+        }
+    }
+
+    /** Shows the change at once, then saves it on top of the latest copy in Nextcloud. */
+    fun changeBoard(id: String, vararg ops: org.rothweiler.homeboard.core.BoardOp) {
+        val local = ops.fold(boardContents[id] ?: org.rothweiler.homeboard.core.Board()) { b, op -> op.apply(b) }
+        boardContents[id] = local
+        for (op in ops) if (op is org.rothweiler.homeboard.core.BoardOp.AddStroke) myStrokes.getOrPut(id) { ArrayDeque() }.addLast(op.stroke.id)
+        viewModelScope.launch {
+            boardLock.lock()
+            try {
+                boardContents[id] = Repo.io { Repo.boards.apply(id, ops.toList(), prefs.deviceName) }
+            } catch (e: Exception) {
+                message = e.message ?: "Couldn't save the board."
+            } finally { boardLock.unlock() }
+        }
+    }
+
+    fun canUndo(id: String) = myStrokes[id]?.any { sid -> boardContents[id]?.strokes?.any { it.id == sid } == true } == true
+
+    fun undo(id: String) {
+        val q = myStrokes[id] ?: return
+        while (q.isNotEmpty()) {
+            val sid = q.removeLast()
+            if (boardContents[id]?.strokes?.any { it.id == sid } == true) {
+                changeBoard(id, org.rothweiler.homeboard.core.BoardOp.RemoveStrokes(setOf(sid)))
+                return
+            }
+        }
+    }
+
+    fun addBoard(name: String, onCreated: (String) -> Unit) = act {
+        val info = org.rothweiler.homeboard.core.BoardInfo(org.rothweiler.homeboard.core.Board.newId(), name.trim())
+        house = Repo.updateHouse { h ->
+            val base = h.boards.ifEmpty { listOf(org.rothweiler.homeboard.core.BoardInfo("family", "Family board")) }
+            h.copy(boards = base + info)
+        }
+        onCreated(info.id)
+    }
+
+    fun renameBoard(id: String, name: String) = act {
+        house = Repo.updateHouse { h ->
+            val base = h.boards.ifEmpty { listOf(org.rothweiler.homeboard.core.BoardInfo("family", "Family board")) }
+            h.copy(boards = base.map { if (it.id == id) it.copy(name = name.trim()) else it })
+        }
+    }
+
+    fun deleteBoard(id: String) = act("Board deleted") {
+        house = Repo.updateHouse { h ->
+            val base = h.boards.ifEmpty { listOf(org.rothweiler.homeboard.core.BoardInfo("family", "Family board")) }
+            h.copy(boards = base.filter { it.id != id })
+        }
+        Repo.io { Repo.boards.delete(id) }
+        boardContents.remove(id)
+    }
+
+    /** Saves a PNG of the board to HomeBoard/Board pictures/ in Nextcloud. */
+    fun saveBoardPicture(id: String) = act {
+        val b = boardContents[id] ?: Repo.io { Repo.boards.load(id) }
+        val name = boardList().firstOrNull { it.id == id }?.name ?: "Board"
+        val png = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { BoardRender.png(b, 2000) }
+        val stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm"))
+        val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "-")
+        val path = "${prefs.houseFolder}/Board pictures/$safe $stamp.png"
+        Repo.putBytes(path, png, "image/png")
+        message = "Saved to Nextcloud: ${path.substringAfter('/')}"
     }
 }

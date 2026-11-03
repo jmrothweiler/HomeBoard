@@ -100,6 +100,7 @@ enum class Screen(val label: String, @androidx.annotation.DrawableRes val icon: 
     GROCERY("Shopping", org.rothweiler.homeboard.R.drawable.nav_grocery),
     MEALS("Meals", org.rothweiler.homeboard.R.drawable.nav_meals),
     CHORES("Chores", org.rothweiler.homeboard.R.drawable.nav_chores),
+    BOARD("Board", org.rothweiler.homeboard.R.drawable.nav_board),
     MEDS("Meds", org.rothweiler.homeboard.R.drawable.nav_meds),
     SETTINGS("Settings", org.rothweiler.homeboard.R.drawable.nav_settings, tinted = true);
 
@@ -107,7 +108,7 @@ enum class Screen(val label: String, @androidx.annotation.DrawableRes val icon: 
     val color: androidx.compose.ui.graphics.Color
         get() = when (this) {
             TODAY -> HB.today; CALENDAR -> HB.calendar; TODO -> HB.todo
-            GROCERY -> HB.grocery; MEALS -> HB.meal; CHORES -> HB.chore; MEDS -> HB.meds; SETTINGS -> HB.settings
+            GROCERY -> HB.grocery; MEALS -> HB.meal; CHORES -> HB.chore; BOARD -> HB.board; MEDS -> HB.meds; SETTINGS -> HB.settings
         }
 }
 
@@ -246,7 +247,7 @@ fun HomeBoardUi(vm: HomeViewModel, wall: Boolean, openRequest: MutableState<Stri
         val wide = maxWidth >= 840.dp
         val rail = maxWidth >= 600.dp
         // Tabs the household switched off are left out of the navigation.
-        val tabKey = mapOf(Screen.TODO to "todo", Screen.GROCERY to "shopping", Screen.MEALS to "meals", Screen.CHORES to "chores", Screen.MEDS to "meds")
+        val tabKey = mapOf(Screen.TODO to "todo", Screen.GROCERY to "shopping", Screen.MEALS to "meals", Screen.CHORES to "chores", Screen.BOARD to "board", Screen.MEDS to "meds")
         val shown = Screen.values().filter { s -> tabKey[s]?.let { vm.tabVisible(it) } ?: true }
         LaunchedEffect(shown) { if (screen !in shown) screen = Screen.TODAY }
         val counts = mapOf(
@@ -279,6 +280,7 @@ fun HomeBoardUi(vm: HomeViewModel, wall: Boolean, openRequest: MutableState<Stri
                         Screen.MEDS -> MedsScreen(vm, wide)
                         Screen.MEALS -> MealsScreen(vm, wide)
                         Screen.CHORES -> ChoresScreen(vm, wide)
+                        Screen.BOARD -> BoardScreen(vm, wide)
                         Screen.SETTINGS -> SettingsScreen(vm, wide, onWallModeChanged)
                     }
                     Spacer(Modifier.height(40.dp))

@@ -161,6 +161,8 @@ fun SettingsScreen(vm: HomeViewModel, wide: Boolean, onWallModeChanged: () -> Un
                     if (c != null) vm.chooseList(kind, c) else vm.clearList(kind)
                 }
             }
+            if (vm.listsShared()) Text("To-Do and Shopping use the same list, so they show the same items. Pick a different one for one of them.",
+                color = HB.bad, fontSize = 14.sp)
             Text("To create a new list, pick \"Choose a list…\", then open To-Do or Shopping.", color = HB.faint, fontSize = 13.sp)
             val evCals = vm.calendars.filter { it.hasEvents && !it.readOnly }
             Picker("Dinner plan calendar", listOf<org.rothweiler.homeboard.core.CalendarInfo?>(null) + evCals, vm.mealsCal(),
@@ -179,7 +181,8 @@ fun SettingsScreen(vm: HomeViewModel, wide: Boolean, onWallModeChanged: () -> Un
             listOf(
                 Triple(Screen.TODO, "todo", ""), Triple(Screen.GROCERY, "shopping", ""),
                 Triple(Screen.MEALS, "meals", "Recipes come from the Cookbook app in Nextcloud"),
-                Triple(Screen.CHORES, "chores", "Chore charts with optional stars for kids"), Triple(Screen.MEDS, "meds", ""),
+                Triple(Screen.CHORES, "chores", "Chore charts with optional stars for kids"),
+                Triple(Screen.BOARD, "board", "A family whiteboard for notes and drawings"), Triple(Screen.MEDS, "meds", ""),
             ).forEachIndexed { i, (sc, key, sub) ->
                 if (i > 0) Divider()
                 Row(Modifier.fillMaxWidth().clickable { vm.setTabVisible(key, !vm.tabVisible(key)) }.padding(vertical = 8.dp),
