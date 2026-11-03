@@ -1,5 +1,6 @@
 package org.rothweiler.homeboard.ui
 
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.border
@@ -189,7 +190,7 @@ fun TodayScreen(vm: HomeViewModel, wide: Boolean, go: (Screen) -> Unit, openEven
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column {
             Text(greet, color = HB.muted, fontSize = 20.sp)
-            Text(fmtDate(today), style = androidx.compose.material3.MaterialTheme.typography.displaySmall)
+            OneLineText(fmtDate(today), androidx.compose.material3.MaterialTheme.typography.displaySmall)
         }
         vm.trashAlert()?.let { TrashBanner(vm, it) }
         if (wide) {
@@ -245,5 +246,20 @@ fun TrashBanner(vm: HomeViewModel, a: org.rothweiler.homeboard.core.TrashAlert) 
             Text(sub, color = HB.muted, fontSize = 16.sp)
         }
         GoodButton("✓  Bins are out", Modifier.heightIn(min = 56.dp)) { vm.binsOut(a.day) }
+    }
+}
+
+/** Text that shrinks its font until it fits on a single line (used for the big date). */
+@Composable
+fun OneLineText(text: String, style: androidx.compose.ui.text.TextStyle, minSize: Float = 18f) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val maxPx = constraints.maxWidth
+        val size = remember(text, maxPx, style) {
+            var fs = style.fontSize.value
+            while (fs > minSize && measurer.measure(text, style.copy(fontSize = fs.sp), maxLines = 1, softWrap = false).size.width > maxPx) fs -= 1f
+            fs
+        }
+        Text(text, style = style.copy(fontSize = size.sp, letterSpacing = style.letterSpacing), maxLines = 1, softWrap = false)
     }
 }
