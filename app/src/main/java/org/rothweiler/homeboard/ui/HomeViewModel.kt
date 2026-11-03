@@ -188,6 +188,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun memberOf(t: TaskItem): Member? = t.categories.firstNotNullOfOrNull { house.memberByName(it) }
+    /** A shopping item's color: its store's color, or Shopping green when it has no store. */
+    fun itemColor(t: TaskItem): androidx.compose.ui.graphics.Color = storeOf(t)?.let { hexColor(it.color) } ?: HB.grocery
+    fun storeColor(storeName: String?): androidx.compose.ui.graphics.Color =
+        storeName?.let { house.storeByName(it) }?.let { hexColor(it.color) } ?: HB.grocery
+
     fun storeOf(t: TaskItem): org.rothweiler.homeboard.core.Store? = t.categories.firstNotNullOfOrNull { house.storeByName(it) }
     fun aisleOf(t: TaskItem): String? = t.categories.firstOrNull { c -> house.memberByName(c) == null && house.storeByName(c) == null }
 

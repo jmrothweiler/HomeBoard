@@ -181,7 +181,7 @@ fun TodayScreen(vm: HomeViewModel, wide: Boolean, go: (Screen) -> Unit, openEven
             if (vm.tabVisible("shopping")) Section("Shopping", tint = HB.grocery, action = { TextButton(onClick = { go(Screen.GROCERY) }) { Text("Open list (${openGroc.size})", color = HB.grocery) } }) {
                 if (openGroc.isEmpty()) Empty("The list is empty.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    openGroc.take(16).forEachIndexed { i, g -> ChipButton(g.summary, color = HB.rainbow[i % 5]) { go(Screen.GROCERY) } }
+                    openGroc.take(16).forEach { g -> ChipButton(g.summary, color = vm.itemColor(g)) { go(Screen.GROCERY) } }
                 }
             }
         }

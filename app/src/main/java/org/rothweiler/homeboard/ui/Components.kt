@@ -108,13 +108,13 @@ fun MemberTag(m: Member?) {
 }
 
 @Composable
-fun BigCheck(checked: Boolean, tint: Color = HB.good, onClick: () -> Unit) {
+fun BigCheck(checked: Boolean, tint: Color = HB.good, ringTint: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier
             .size(48.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(if (checked) tint else Color.Transparent)
-            .border(2.dp, if (checked) tint else HB.faint, RoundedCornerShape(12.dp))
+            .border(2.dp, if (checked) tint else if (ringTint) tint.copy(alpha = 0.7f) else HB.faint, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

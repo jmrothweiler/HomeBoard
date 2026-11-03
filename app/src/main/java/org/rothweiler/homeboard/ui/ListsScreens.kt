@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -277,7 +279,7 @@ private fun ShoppingBody(vm: HomeViewModel, store: StoreT?, done: List<TaskItem>
             Text(if (store != null) "Add again at ${store.name}" else "Add again", color = HB.muted, fontSize = 15.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 suggestions.forEachIndexed { i, (_, g) ->
-                    ChipButton("+ ${g.text}", color = HB.rainbow[i % 5]) {
+                    ChipButton("+ ${g.text}", color = vm.storeColor(store?.name ?: g.store)) {
                         vm.addGrocery(g.text, g.aisle, store ?: g.store?.let { vm.house.storeByName(it) })
                     }
                 }
@@ -321,7 +323,10 @@ private fun ShoppingBody(vm: HomeViewModel, store: StoreT?, done: List<TaskItem>
 @Composable
 private fun GroceryRow(vm: HomeViewModel, g: TaskItem, showStore: Boolean, onEdit: () -> Unit) {
     ListRow(onClick = onEdit) {
-        BigCheck(g.done, HB.grocery) { vm.toggle(ListKind.GROCERY, g) }
+        val c = vm.itemColor(g)
+        // Every item wears its store's color: the check box and a stripe on the left.
+        Box(Modifier.width(5.dp).height(40.dp).clip(RoundedCornerShape(3.dp)).background(if (g.done) c.copy(alpha = 0.35f) else c))
+        BigCheck(g.done, c, ringTint = true) { vm.toggle(ListKind.GROCERY, g) }
         Text(g.summary, fontSize = 19.sp, color = if (g.done) HB.faint else HB.text,
             textDecoration = if (g.done) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f))
         g.description?.let { Text("× $it", color = HB.muted) }
