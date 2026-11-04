@@ -4,6 +4,11 @@ A household calendar, to-do list, grocery list and medication reminders. Everyth
 is stored in your Nextcloud. The same app runs on the kitchen wall tablet and on
 everyone's phone, and every device stays in sync.
 
+## Web version
+
+There's also a web version for computers, in [`web/`](web/README.md). It runs on its own server (e.g.
+`homeboard.example.com`) and uses the same Nextcloud data, so it stays in sync with the app.
+
 ## Where your data lives in Nextcloud
 
 | What | Stored as | Also visible in |

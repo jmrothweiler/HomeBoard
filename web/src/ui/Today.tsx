@@ -1,0 +1,131 @@
+import { useState } from 'preact/hooks'
+import {
+  binsOut, boardList, choresOn, currentTrashAlert, dosesToday, listCal, logDose, mealsCal, storeOf, tabVisible, useApp, type Screen,
+} from '../app'
+import { addDays, dayName, monthName, dayOfMonth, clock } from '../core/dates'
+import { overlaps, type CalEvent } from '../core/dav'
+import { Btn, C, Chip, Dot, DoseRow, Empty, Icon, Link, Section } from './common'
+import { AddEventDialog, EventDialog, EventRow } from './Calendar'
+import { TodoRow } from './Lists'
+import { RecipePhoto } from './Meals'
+import { BoardPreview } from './Board'
+import { ymd } from '../core/dates'
+
+export function TodayScreen({ go }: { go: (s: Screen) => void }) {
+  const s = useApp()
+  const now = s.now
+  const t = ymd(now)
+  const meals = mealsCal()?.href
+  const todays = s.todayEvents.filter(e => overlaps(e, t) && e.calendarHref !== meals)
+  const tomorrows = s.todayEvents.filter(e => overlaps(e, addDays(t, 1)) && e.calendarHref !== meals)
+  const openTodos = s.todos.filter(x => !x.done)
+  const openShop = s.groceries.filter(x => !x.done)
+  const doses = dosesToday()
+  const h = now.getHours()
+  const greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+  const [open, setOpen] = useState<CalEvent | null>(null)
+  const [adding, setAdding] = useState(false)
+  const alert = currentTrashAlert()
+
+  const left = (
+    <div class="col">
+      <Section title="Today" color={C.today} action={<Link color={C.today} onClick={() => setAdding(true)}>+ Event</Link>}>
+        {!todays.length && <Empty>Nothing on the calendar today.</Empty>}
+        {todays.map(e => <EventRow key={e.uid} e={e} day={t} onClick={() => setOpen(e)} />)}
+      </Section>
+      <Section title="Tomorrow" color={C.calendar}>
+        {!tomorrows.length && <Empty>Nothing scheduled.</Empty>}
+        {tomorrows.map(e => <EventRow key={e.uid} e={e} day={addDays(t, 1)} onClick={() => setOpen(e)} />)}
+      </Section>
+      {tabVisible('meals') && mealsCal() && (
+        <Section title="Dinner" color={C.meal} action={<Link color={C.meal} onClick={() => go('meals')}>Plan</Link>}>
+          {!s.todayDinners.length && <Empty>Nothing planned for tonight.</Empty>}
+          {s.todayDinners.map(e => (
+            <div key={e.uid} class="row click" onClick={() => go('meals')}>
+              <div style={{ width: '6rem', flex: 'none' }}><RecipePhoto id={e.recipeId} title={e.title} radius={10} /></div>
+              <div class="t grow">{e.title}</div>
+            </div>
+          ))}
+        </Section>
+      )}
+      {tabVisible('chores') && s.house.chores.length > 0 && (() => {
+        const tasks = choresOn(t)
+        const leftN = tasks.filter(x => !x.done).length
+        return (
+          <Section title="Chores" color={C.chore} action={<Link color={C.chore} onClick={() => go('chores')}>All</Link>}>
+            {!tasks.length ? <Empty>No chores today.</Empty> : leftN === 0 ? <div class="t" style={{ padding: '.6rem 0' }}>All of today's chores are done! 🎉</div>
+              : s.house.members.map(m => {
+                const mine = tasks.filter(x => x.memberId === m.id && !x.done)
+                return mine.length > 0 && (
+                  <div key={m.id} class="hrow" style={{ padding: '.35rem 0', flexWrap: 'nowrap' }}>
+                    <Dot color={m.color} size={0.75} />
+                    <b style={{ width: '5rem', flex: 'none' }}>{m.name}</b>
+                    <span style={{ color: 'var(--muted)' }}>{mine.map(x => x.chore.name).join(', ')}</span>
+                  </div>
+                )
+              })}
+          </Section>
+        )
+      })()}
+    </div>
+  )
+
+  const right = (
+    <div class="col">
+      {doses.length > 0 && tabVisible('meds') && (
+        <Section title="Medications" color={C.meds} action={<Link color={C.meds} onClick={() => go('meds')}>All</Link>}>
+          {doses.map(d => <DoseRow key={d.med.id + d.slot} d={d} onTake={() => logDose(d, 'taken')} onUndo={() => logDose(d, null)} />)}
+        </Section>
+      )}
+      {tabVisible('board') && (() => {
+        const first = boardList()[0]
+        const b = s.boards[first.id]
+        return (
+          <Section title={first.name} color={C.board} action={<Link color={C.board} onClick={() => go('board')}>Open</Link>}>
+            <BoardPreview id={first.id} onClick={() => go('board')} />
+            {b?.updatedAt && <div class="s" style={{ marginTop: '.4rem' }}>Updated {clock(b.updatedAt)}{b.updatedBy ? ` by ${b.updatedBy}` : ''}</div>}
+          </Section>
+        )
+      })()}
+      {tabVisible('todo') && (
+        <Section title="To-Do" color={C.todo} action={<Link color={C.todo} onClick={() => go('todo')}>All ({openTodos.length})</Link>}>
+          {!listCal('todo') ? <Empty>No to-do list chosen yet. Open To-Do to set one up.</Empty> : !openTodos.length && <Empty>All caught up.</Empty>}
+          {openTodos.slice(0, 6).map(x => <TodoRow key={x.href} t={x} onEdit={() => go('todo')} />)}
+        </Section>
+      )}
+      {tabVisible('shopping') && (
+        <Section title="Shopping" color={C.grocery} action={<Link color={C.grocery} onClick={() => go('shopping')}>Open list ({openShop.length})</Link>}>
+          {!openShop.length && <Empty>The list is empty.</Empty>}
+          <div class="chips" style={{ padding: '.3rem 0 .2rem' }}>
+            {openShop.slice(0, 16).map(g => <Chip key={g.href} color={storeOf(g)?.color ?? C.grocery} onClick={() => go('shopping')}>{g.summary}</Chip>)}
+          </div>
+        </Section>
+      )}
+    </div>
+  )
+
+  return (
+    <>
+      <div class="greet">{greet}</div>
+      <div class="bigdate">{dayName(t)}, {monthName(t)} {dayOfMonth(t)}</div>
+      {alert && <TrashBanner day={alert.day} trash={alert.bins.trash} recycling={alert.bins.recycling} tomorrow={alert.tomorrow} nextWeek={alert.bins.trash && !alert.bins.recycling && !!s.house.trash.recycling} />}
+      <div class="grid2">{left}{right}</div>
+      {open && <EventDialog e={open} onClose={() => setOpen(null)} />}
+      {adding && <AddEventDialog day={t} onClose={() => setAdding(false)} />}
+    </>
+  )
+}
+
+function TrashBanner(p: { day: string; trash: boolean; recycling: boolean; tomorrow: boolean; nextWeek: boolean }) {
+  const what = p.trash && p.recycling ? 'Trash & recycling' : p.trash ? 'Trash' : 'Recycling'
+  return (
+    <div class="trash">
+      <div class="bins">{p.trash && <Icon name="trash" />}{p.recycling && <Icon name="recycle" />}</div>
+      <div class="grow">
+        <h3>{p.tomorrow ? `${what} pickup tomorrow` : `${what} day`}</h3>
+        <p>{p.tomorrow ? 'Take the bins to the curb tonight' : `Bins go to the curb this morning${p.nextWeek ? ' · recycling is next week' : ''}`}</p>
+      </div>
+      <Btn kind="good" onClick={() => binsOut(p.day)}>✓&nbsp; Bins are out</Btn>
+    </div>
+  )
+}

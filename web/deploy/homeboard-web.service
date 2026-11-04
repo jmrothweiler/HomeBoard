@@ -1,0 +1,28 @@
+# systemd service for HomeBoard for the web.
+# Install:  sudo cp deploy/homeboard-web.service /etc/systemd/system/
+#           sudo systemctl daemon-reload && sudo systemctl enable --now homeboard-web
+[Unit]
+Description=HomeBoard for the web
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=homeboard
+Group=homeboard
+WorkingDirectory=/opt/homeboard/web
+EnvironmentFile=/etc/homeboard-web.env
+ExecStart=/usr/bin/node server/server.mjs
+Restart=on-failure
+RestartSec=5
+
+# Keep the service boxed in: it only needs its own folder and the sign-in store.
+StateDirectory=homeboard-web
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/homeboard-web
+
+[Install]
+WantedBy=multi-user.target
