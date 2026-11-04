@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Single-color version for Android 13+ themed icons. -->
+<!-- Single-color version for Android 13+ themed icons: the board and its tray. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.95" android:scaleY="0.95" android:translateY="-1.5">
-        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-            android:pathData="M54,27L80,49a2.5,2.5 0,0 1,-1.6,4.4H76V77a4,4 0,0 1,-4,4H36a4,4 0,0 1,-4,-4V53.4H29.6a2.5,2.5 0,0 1,-1.6,-4.4ZM39,57h6a2,2 0,0 1,2,2v4a2,2 0,0 1,-2,2h-6a2,2 0,0 1,-2,-2v-4a2,2 0,0 1,2,-2zM51,57h6a2,2 0,0 1,2,2v4a2,2 0,0 1,-2,2h-6a2,2 0,0 1,-2,-2v-4a2,2 0,0 1,2,-2zM63,57h6a2,2 0,0 1,2,2v4a2,2 0,0 1,-2,2h-6a2,2 0,0 1,-2,-2v-4a2,2 0,0 1,2,-2zM39,68h6a2,2 0,0 1,2,2v4a2,2 0,0 1,-2,2h-6a2,2 0,0 1,-2,-2v-4a2,2 0,0 1,2,-2zM51,68h6a2,2 0,0 1,2,2v4a2,2 0,0 1,-2,2h-6a2,2 0,0 1,-2,-2v-4a2,2 0,0 1,2,-2z" />
+    <group android:pivotX="50" android:pivotY="50" android:scaleX="0.72" android:scaleY="0.72"
+        android:translateX="4" android:translateY="4">
+        <path android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="4"
+            android:strokeLineJoin="round" android:pathData="M50,18L80,42V68H20V42Z" />
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M19.5,72h61a3.5,3.5 0,0 1,0 7h-61a3.5,3.5 0,0 1,0 -7z" />
     </group>
 </vector>
