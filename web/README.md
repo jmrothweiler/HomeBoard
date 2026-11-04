@@ -26,7 +26,7 @@ It runs as one small Node.js program on its own server (for example `homeboard.e
 ```sh
 # 1. A user for the service, and the code
 sudo useradd --system --home /opt/homeboard --shell /usr/sbin/nologin homeboard
-sudo git clone https://github.com/jmrothweiler/homeboard-android.git /opt/homeboard
+sudo git clone https://github.com/jmrothweiler/HomeBoard.git /opt/homeboard
 sudo chown -R homeboard:homeboard /opt/homeboard
 
 # 2. Build the web pages (needs internet access for npm once)

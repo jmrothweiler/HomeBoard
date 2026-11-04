@@ -1,4 +1,4 @@
-# HomeBoard for Android
+# HomeBoard
 
 A household calendar, to-do list, grocery list and medication reminders. Everything
 is stored in your Nextcloud. The same app runs on the kitchen wall tablet and on
