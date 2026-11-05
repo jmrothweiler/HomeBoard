@@ -1,6 +1,7 @@
 package org.rothweiler.homeboard.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.rothweiler.homeboard.core.AsNeeded
 import org.rothweiler.homeboard.core.House
+import org.rothweiler.homeboard.core.PrnAmount
 import org.rothweiler.homeboard.core.PrnDose
 import org.rothweiler.homeboard.core.PrnMed
 import org.rothweiler.homeboard.core.PrnStatus
@@ -93,40 +95,50 @@ fun PrnDoseRow(vm: HomeViewModel, d: PrnDose, compact: Boolean, onClick: () -> U
     }
 }
 
-/** The "As needed" card: each medicine with its status and a Give button. */
+/** The "As needed" card: each medicine with a line per person (their dose and status) and a Give button. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PrnCard(vm: HomeViewModel, onGive: (PrnMed?) -> Unit, onEditMed: (PrnMed?) -> Unit) {
     val now = vm.now
-    val meds = vm.house.prnMeds.filter { it.active }.sortedBy { it.name.lowercase() }
+    val h = vm.house
+    val meds = h.prnMeds.filter { it.active }.sortedBy { it.name.lowercase() }
     Section("As needed", tint = HB.meds, action = { TextButton(onClick = { onGive(null) }) { Text("+ Give a dose", color = HB.meds) } }) {
         if (meds.isEmpty()) Empty("No as-needed medicines yet. Add the ones you keep at home, like a fever reducer, so giving a dose is two taps.")
         meds.forEachIndexed { i, m ->
             if (i > 0) Divider()
-            val who = AsNeeded.personFor(m, vm.house.prnLog)
-            val st = AsNeeded.status(m, who, vm.house.prnLog, now)
-            val last = st.last?.let { l ->
-                if (m.memberId != null) "Given ${prnWhen(l.at, now)}" + (l.by?.let { " by $it" } ?: "")
-                else "${vm.house.member(who)?.name ?: "Last"} had it ${prnWhen(l.at, now)}"
-            } ?: "Not given yet"
             ListRow {
                 Column(Modifier.weight(1f).clickable { onEditMed(m) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(m.name, fontSize = 19.sp)
-                        m.amount?.let { Text(" · $it", color = HB.muted, fontSize = 16.sp) }
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (m.memberId != null) MemberTag(vm.house.member(m.memberId)) else Text("Anyone", color = HB.faint, fontSize = 15.sp)
-                        AsNeeded.limitsText(m)?.let { Text("· $it", color = HB.muted, fontSize = 15.sp) }
-                        Text("· $last", color = HB.faint, fontSize = 15.sp)
-                        if ((m.maxPerDay ?: 0) > 0 && st.in24h > 0) Text("· ${st.in24h} of ${m.maxPerDay} in 24 hr", color = HB.muted, fontSize = 15.sp)
+                    Text(m.name, fontSize = 19.sp)
+                    AsNeeded.limitsText(m)?.let { Text(it, color = HB.muted, fontSize = 15.sp) }
+                    val order = h.members.map { it.id }
+                    m.doses.flatMap { d -> d.memberIds.map { it to d } }.sortedBy { order.indexOf(it.first).let { x -> if (x < 0) 99 else x } }
+                        .forEach { (id, d) -> PrnPersonLine(vm, m, id, d, anyone = false) }
+                    m.doses.filter { it.memberIds.isEmpty() }.forEach { d ->
+                        val who = h.prnLog.filter { AsNeeded.matches(it, m) && it.memberId !in m.people }.maxByOrNull { it.at }?.memberId
+                        PrnPersonLine(vm, m, who, d, anyone = true)
                     }
                 }
-                PrnPill(st, now)
                 PlainButton("+ Give", color = HB.meds) { onGive(m) }
             }
         }
         TextButton(onClick = { onEditMed(null) }) { Text("+ Add an as-needed medicine", color = HB.meds) }
+    }
+}
+
+/** "● Leo   5 mL · had it 11:40 AM   NEXT OK 3:40 PM" */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PrnPersonLine(vm: HomeViewModel, m: PrnMed, who: String?, d: PrnAmount, anyone: Boolean) {
+    val now = vm.now
+    val member = vm.house.member(who)
+    val st = AsNeeded.status(m, who, vm.house.prnLog, now)
+    val last = st.last?.let { "${if (anyone && member != null) member.name + " had" else "had"} it ${prnWhen(it.at, now)}" } ?: "not given lately"
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
+        Row(Modifier.width(96.dp).align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
+            if (anyone) Text("Anyone", color = HB.faint, fontSize = 15.sp) else MemberTag(member)
+        }
+        Text(listOfNotNull(d.amount, last).joinToString(" · "), color = HB.muted, fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically))
+        if (st.last != null || (m.maxPerDay ?: 0) > 0 && st.in24h > 0) PrnPill(st, now)
     }
 }
 
@@ -148,7 +160,11 @@ fun PrnLogCard(vm: HomeViewModel, onEdit: (PrnDose) -> Unit) {
     }
 }
 
-/** Record a new dose, or correct one already recorded. */
+
+/**
+ * Record a new dose, or correct one already recorded. Choosing a medicine greys out the people it isn't set up
+ * for; choosing a person greys out the medicines and doses that aren't theirs. Tap a chosen chip to clear it.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GiveDoseDialog(vm: HomeViewModel, med: PrnMed?, dose: PrnDose?, onClose: () -> Unit) {
@@ -156,10 +172,12 @@ fun GiveDoseDialog(vm: HomeViewModel, med: PrnMed?, dose: PrnDose?, onClose: () 
     val members = h.members
     val meds = h.prnMeds.filter { it.active || it.id == dose?.medId }
     val start = if (dose != null) medOf(h, dose) else med
+    val startWho = dose?.memberId ?: start?.let { m -> m.people.singleOrNull()?.takeIf { !m.forAnyone } }
     var medId by remember { mutableStateOf(start?.id ?: if (dose == null && meds.isEmpty()) "other" else null) }
     var other by remember { mutableStateOf(if (dose != null && start == null) dose.name else "") }
-    var who by remember { mutableStateOf(dose?.memberId ?: start?.memberId) }
-    var amount by remember { mutableStateOf(dose?.amount ?: start?.amount ?: "") }
+    var who by remember { mutableStateOf(startWho) }
+    var amount by remember { mutableStateOf(dose?.amount ?: start?.let { AsNeeded.doseFor(it, startWho)?.amount } ?: "") }
+    var otherAmount by remember { mutableStateOf(dose?.amount != null && start != null && start.doses.none { it.amount == dose?.amount }) }
     var at by remember { mutableStateOf((dose?.at ?: LocalDateTime.now()).withSecond(0).withNano(0)) }
     var note by remember { mutableStateOf(dose?.note ?: "") }
     val chosen = meds.firstOrNull { it.id == medId }
@@ -170,6 +188,19 @@ fun GiveDoseDialog(vm: HomeViewModel, med: PrnMed?, dose: PrnDose?, onClose: () 
     val future = at.isAfter(LocalDateTime.now().plusMinutes(5))
     val ok = name.isNotEmpty() && !future && (members.isEmpty() || who != null)
 
+    fun pickMed(m: PrnMed?) {
+        if (m == null) { medId = if (isOther) null else "other"; otherAmount = false; return }
+        if (medId == m.id) { medId = null; amount = ""; otherAmount = false; return }
+        medId = m.id
+        otherAmount = false
+        if (who == null) who = m.people.singleOrNull()?.takeIf { !m.forAnyone }
+        amount = AsNeeded.doseFor(m, who)?.amount ?: ""
+    }
+    fun pickWho(id: String) {
+        who = if (who == id) null else id
+        if (chosen != null && !otherAmount) amount = AsNeeded.doseFor(chosen, who)?.amount ?: ""
+    }
+
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(if (dose == null) "Give a dose" else "Edit dose") },
@@ -178,22 +209,43 @@ fun GiveDoseDialog(vm: HomeViewModel, med: PrnMed?, dose: PrnDose?, onClose: () 
                 if (members.isNotEmpty()) {
                     FieldLabel("For")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        members.forEach { m -> ChipButton(m.name, on = who == m.id, color = hexColor(m.color)) { who = m.id } }
+                        members.forEach { m ->
+                            ChipButton(m.name, on = who == m.id, color = hexColor(m.color),
+                                enabled = who == m.id || chosen == null || AsNeeded.canGive(chosen, m.id)) { pickWho(m.id) }
+                        }
                     }
                 }
                 FieldLabel("Medicine")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     meds.forEach { m ->
-                        ChipButton(m.name, on = medId == m.id, color = HB.meds) {
-                            medId = m.id
-                            amount = m.amount ?: ""
-                            if (m.memberId != null) who = m.memberId
-                        }
+                        ChipButton(m.name, on = medId == m.id, color = HB.meds, enabled = medId == m.id || AsNeeded.canGive(m, who)) { pickMed(m) }
                     }
-                    ChipButton("+ Other…", on = isOther, color = HB.muted) { medId = "other" }
+                    ChipButton("+ Other…", on = isOther, color = HB.muted) { pickMed(null) }
                 }
                 if (isOther) OutlinedTextField(other, { other = it }, label = { Text("Medicine name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(amount, { amount = it }, label = { Text("Amount, e.g. 5 mL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (chosen != null && chosen.doses.any { it.amount != null }) {
+                    FieldLabel("Dose")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        chosen.doses.filter { it.amount != null }.forEach { d ->
+                            val forWho = if (d.memberIds.isEmpty()) "anyone" else d.memberIds.mapNotNull { h.member(it)?.name }.joinToString(", ")
+                            val on = !otherAmount && amount == d.amount
+                            ChipButton("${d.amount} · $forWho", on = on, color = HB.meds,
+                                enabled = on || who == null || d.memberIds.isEmpty() || who in d.memberIds) {
+                                amount = d.amount ?: ""
+                                otherAmount = false
+                                if (who == null && d.memberIds.size == 1) who = d.memberIds[0]
+                            }
+                        }
+                        ChipButton("Other amount…", on = otherAmount, color = HB.muted) { otherAmount = true }
+                    }
+                } else if (chosen == null && !isOther) Text(if (who != null) "Pick a medicine to see ${h.member(who)?.name ?: "their"}'s dose." else "Pick a person or a medicine.",
+                    color = HB.faint, fontSize = 14.sp)
+                if (isOther || otherAmount || (chosen != null && chosen.doses.none { it.amount != null }))
+                    OutlinedTextField(amount, { amount = it }, label = { Text("Amount, e.g. 5 mL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (chosen != null && who != null && warning == null && !future) {
+                    val st = AsNeeded.status(chosen, who, h.prnLog, at, dose?.id)
+                    st.last?.let { l -> Text("✓ OK — ${h.member(who)?.name ?: "They"} last had it ${prnWhen(l.at, vm.now)}", color = HB.good, fontWeight = FontWeight.SemiBold) }
+                }
                 FieldLabel("Time given")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DateField(null, at.toLocalDate(), Modifier.weight(1f)) { d -> if (d != null) at = at.with(d) }
@@ -222,13 +274,12 @@ fun GiveDoseDialog(vm: HomeViewModel, med: PrnMed?, dose: PrnDose?, onClose: () 
 
 private val WAITS = listOf<Pair<Int?, String>>(null to "None", 240 to "4 hr", 360 to "6 hr", 480 to "8 hr", 720 to "12 hr", 1440 to "24 hr")
 
-/** Add or edit an as-needed medicine. */
+/** Add or edit an as-needed medicine: its doses (amount + who gets it) and the limits from the label. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PrnMedDialog(vm: HomeViewModel, med: PrnMed?, onClose: () -> Unit) {
     var name by remember { mutableStateOf(med?.name ?: "") }
-    var amount by remember { mutableStateOf(med?.amount ?: "") }
-    var who by remember { mutableStateOf(med?.memberId) }
+    var doses by remember { mutableStateOf(med?.doses?.ifEmpty { null } ?: listOf(PrnAmount(null))) }
     var wait by remember { mutableStateOf(med?.waitMinutes) }
     var customWait by remember { mutableStateOf(med?.waitMinutes?.takeIf { w -> WAITS.none { it.first == w } }?.let { (it / 60.0).toString().removeSuffix(".0") } ?: "") }
     var max by remember { mutableStateOf(med?.maxPerDay?.toString() ?: "") }
@@ -238,6 +289,7 @@ fun PrnMedDialog(vm: HomeViewModel, med: PrnMed?, onClose: () -> Unit) {
     val maxN = max.trim().toIntOrNull()
     val ok = name.isNotBlank() && (max.isBlank() || (maxN != null && maxN in 1..49)) &&
         (customWait.isBlank() || (custom != null && custom in 1..72 * 60))
+    fun setDose(i: Int, d: PrnAmount) { doses = doses.toMutableList().also { it[i] = d } }
 
     AlertDialog(
         onDismissRequest = onClose,
@@ -245,12 +297,27 @@ fun PrnMedDialog(vm: HomeViewModel, med: PrnMed?, onClose: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Medicine, e.g. Children's Tylenol") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(amount, { amount = it }, label = { Text("Usual amount (optional), e.g. 5 mL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                FieldLabel("For")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChipButton("Anyone", on = who == null, color = HB.meds) { who = null }
-                    vm.house.members.forEach { m -> ChipButton(m.name, on = who == m.id, color = hexColor(m.color)) { who = m.id } }
+                FieldLabel("Doses")
+                doses.forEachIndexed { i, d ->
+                    Column(Modifier.fillMaxWidth().border(1.dp, HB.line, RoundedCornerShape(14.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(d.amount ?: "", { v -> setDose(i, d.copy(amount = v.ifEmpty { null })) }, label = { Text("Amount, e.g. 5 mL") },
+                                singleLine = true, modifier = Modifier.weight(1f))
+                            if (doses.size > 1) TextButton(onClick = { doses = doses.filterIndexed { j, _ -> j != i } }) { Text("✕", color = HB.faint) }
+                        }
+                        if (vm.house.members.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            vm.house.members.forEach { m ->
+                                val on = m.id in d.memberIds
+                                val elsewhere = doses.filterIndexed { j, _ -> j != i }.any { m.id in it.memberIds }
+                                ChipButton(m.name, on = on, color = hexColor(m.color), enabled = on || !elsewhere) {
+                                    setDose(i, d.copy(memberIds = if (on) d.memberIds - m.id else d.memberIds + m.id))
+                                }
+                            }
+                        }
+                        if (d.memberIds.isEmpty() && vm.house.members.isNotEmpty()) Text("Nobody picked = anyone", color = HB.faint, fontSize = 13.sp)
+                    }
                 }
+                TextButton(onClick = { doses = doses + PrnAmount(null) }) { Text("+ Add another dose", color = HB.meds) }
                 FieldLabel("Wait between doses (optional)")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     WAITS.forEach { (v, l) -> ChipButton(l, on = customWait.isBlank() && wait == v, color = HB.meds) { wait = v; customWait = "" } }
@@ -267,7 +334,9 @@ fun PrnMedDialog(vm: HomeViewModel, med: PrnMed?, onClose: () -> Unit) {
         },
         confirmButton = {
             TextButton(enabled = ok, onClick = {
-                vm.savePrnMed(PrnMed(med?.id ?: House.newId(), name.trim(), amount.trim().ifEmpty { null }, who, waitMinutes, maxN, active))
+                val kept = doses.map { it.copy(amount = it.amount?.trim()?.ifEmpty { null }) }
+                    .filter { it.amount != null || it.memberIds.isNotEmpty() }.ifEmpty { listOf(PrnAmount(null)) }
+                vm.savePrnMed(PrnMed(med?.id ?: House.newId(), name.trim(), kept, waitMinutes, maxN, active))
                 onClose()
             }) { Text("Save") }
         },

@@ -272,16 +272,17 @@ fun TimeField(label: String?, value: LocalTime, modifier: Modifier = Modifier, o
 }
 
 @Composable
-fun ChipButton(text: String, on: Boolean = false, color: Color? = null, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
-    val bg = when { on -> color ?: HB.text; color != null -> color.copy(alpha = if (HB.dark) 0.18f else 0.13f); else -> HB.panel }
-    val fg = when { on -> if (color != null) Color.White else HB.bg; color != null -> color; else -> HB.text }
+fun ChipButton(text: String, on: Boolean = false, color: Color? = null, leading: (@Composable () -> Unit)? = null,
+               enabled: Boolean = true, onClick: () -> Unit) {
+    val bg = when { !enabled -> HB.faint.copy(alpha = 0.12f); on -> color ?: HB.text; color != null -> color.copy(alpha = if (HB.dark) 0.18f else 0.13f); else -> HB.panel }
+    val fg = when { !enabled -> HB.faint.copy(alpha = 0.6f); on -> if (color != null) Color.White else HB.bg; color != null -> color; else -> HB.text }
     Row(
         Modifier
             .heightIn(min = 46.dp)
             .clip(RoundedCornerShape(23.dp))
             .background(bg)
-            .border(1.dp, if (on || color != null) Color.Transparent else HB.line, RoundedCornerShape(23.dp))
-            .clickable(onClick = onClick)
+            .border(1.dp, if (on || color != null || !enabled) Color.Transparent else HB.line, RoundedCornerShape(23.dp))
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

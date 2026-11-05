@@ -324,14 +324,14 @@ export function demo(fake, today = new Date()) {
       eveningBefore: true, morning: true, delayed: [], done: [] },
     boards: [{ id: 'family', name: 'Family board' }, { id: 'b2', name: 'Weekend plans' }],
     prnMeds: [
-      { id: 'p1', name: "Children's Tylenol", amount: '5 mL', memberId: 'leo', waitMinutes: 240, maxPerDay: 5, active: true },
-      { id: 'p2', name: "Children's Motrin", amount: '5 mL', memberId: 'leo', waitMinutes: 360, maxPerDay: 4, active: true },
-      { id: 'p3', name: 'Ibuprofen', amount: '200 mg', memberId: null, waitMinutes: 360, maxPerDay: null, active: true },
+      { id: 'p1', name: "Children's Tylenol", doses: [{ amount: '5 mL', memberIds: ['leo'] }, { amount: '7.5 mL', memberIds: ['ava'] }], waitMinutes: 240, maxPerDay: 5, active: true },
+      { id: 'p2', name: "Children's Motrin", doses: [{ amount: '5 mL', memberIds: ['leo'] }, { amount: '7.5 mL', memberIds: ['ava'] }], waitMinutes: 360, maxPerDay: 4, active: true },
+      { id: 'p3', name: 'Ibuprofen', doses: [{ amount: '400 mg', memberIds: ['jon', 'sara'] }], waitMinutes: 360, maxPerDay: null, active: true },
       { id: 'p4', name: 'Zyrtec', amount: '5 mg', memberId: 'ava', waitMinutes: 1440, maxPerDay: null, active: true },
     ],
     prnLog: [
       { id: 'd1', medId: 'p1', name: "Children's Tylenol", amount: '5 mL', memberId: 'leo', at: stamp(new Date(Date.now() - 80 * 60000)), by: 'Sara', note: 'fever 101.2°' },
-      { id: 'd2', medId: 'p3', name: 'Ibuprofen', amount: '200 mg', memberId: 'jon', at: stamp(new Date(Date.now() - 230 * 60000)), by: 'Jon', note: null },
+      { id: 'd2', medId: 'p3', name: 'Ibuprofen', amount: '400 mg', memberId: 'jon', at: stamp(new Date(Date.now() - 230 * 60000)), by: 'Jon', note: null },
       { id: 'd3', medId: 'p2', name: "Children's Motrin", amount: '5 mL', memberId: 'leo', at: stamp(new Date(Date.now() - 15 * 3600000)), by: 'Jon', note: null },
       { id: 'd4', medId: 'p1', name: "Children's Tylenol", amount: '5 mL', memberId: 'leo', at: stamp(new Date(Date.now() - 20 * 3600000)), by: 'Sara', note: null },
       { id: 'd5', medId: 'p3', name: 'Ibuprofen', amount: '400 mg', memberId: 'sara', at: stamp(new Date(Date.now() - 50 * 3600000)), by: 'Sara', note: null },

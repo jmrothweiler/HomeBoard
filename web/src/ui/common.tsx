@@ -59,8 +59,9 @@ export function Check({ on, color, onClick, label, ring }: { on: boolean; color:
   )
 }
 
-export function Chip(p: { color: string; on?: boolean; dashed?: boolean; onClick?: () => void; children: ComponentChildren; title?: string }) {
-  return <button class={['chip', p.on && 'on', p.dashed && 'dashed'].filter(Boolean).join(' ')} style={cv(p.color)} onClick={p.onClick} title={p.title}>{p.children}</button>
+export function Chip(p: { color: string; on?: boolean; dashed?: boolean; disabled?: boolean; onClick?: () => void; children: ComponentChildren; title?: string }) {
+  return <button class={['chip', p.on && 'on', p.dashed && 'dashed', p.disabled && 'off'].filter(Boolean).join(' ')} style={cv(p.color)} onClick={p.onClick} title={p.title}
+    disabled={p.disabled}>{p.children}</button>
 }
 
 export function Switch({ on, onChange, color, label }: { on: boolean; onChange: (v: boolean) => void; color?: string; label: string }) {

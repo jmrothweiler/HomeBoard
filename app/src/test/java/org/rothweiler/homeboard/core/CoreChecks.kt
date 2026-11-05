@@ -519,11 +519,20 @@ END:VCALENDAR
 
     fun asNeeded() {
         val t = LocalDateTime.of(2026, 11, 5, 11, 0)
-        val tylenol = PrnMed("ty", "Children's Tylenol", "5 mL", "leo", waitMinutes = 240, maxPerDay = 5)
-        val ibu = PrnMed("ib", "Ibuprofen", "200 mg", null, waitMinutes = 360, maxPerDay = null)
-        val zyr = PrnMed("zy", "Zyrtec", "5 mg", "ava", waitMinutes = null, maxPerDay = null)
+        val tylenol = PrnMed("ty", "Children's Tylenol", listOf(PrnAmount("5 mL", listOf("leo")), PrnAmount("7.5 mL", listOf("ava"))), waitMinutes = 240, maxPerDay = 5)
+        val ibu = PrnMed("ib", "Ibuprofen", listOf(PrnAmount("200 mg")), waitMinutes = 360, maxPerDay = null)
+        val zyr = PrnMed("zy", "Zyrtec", listOf(PrnAmount("5 mg", listOf("ava"))), waitMinutes = null, maxPerDay = null)
         fun d(id: String, m: PrnMed?, who: String?, at: LocalDateTime, name: String = m?.name ?: "?") =
-            PrnDose(id, m?.id, name, m?.amount, who, at, "Sara", null)
+            PrnDose(id, m?.id, name, m?.let { AsNeeded.doseFor(it, who)?.amount }, who, at, "Sara", null)
+        // Per-person doses.
+        eq(AsNeeded.doseFor(tylenol, "ava")?.amount, "7.5 mL", "Ava's dose")
+        eq(AsNeeded.doseFor(tylenol, "jon"), null, "no dose for Jon")
+        eq(AsNeeded.canGive(tylenol, "jon") to AsNeeded.canGive(tylenol, "leo"), false to true, "who can have it")
+        eq(AsNeeded.canGive(ibu, "jon"), true, "anyone dose")
+        eq(AsNeeded.doseFor(zyr, null)?.amount, "5 mg", "only dose with nobody chosen")
+        val old = AsNeeded.meds(listOf(mapOf("id" to "o", "name" to "Old", "amount" to "1 tab", "memberId" to "leo")))
+        eq(old.single().doses, listOf(PrnAmount("1 tab", listOf("leo"))), "older house files read as one dose")
+        eq(AsNeeded.medsOut(listOf(zyr)).single()["memberId"], "ava", "single person still written for older apps")
         val log = listOf(
             d("1", tylenol, "leo", t.withHour(9).withMinute(40)),
             d("2", ibu, "jon", t.withHour(7).withMinute(5)),
@@ -553,7 +562,7 @@ END:VCALENDAR
         eq(AsNeeded.warning(tylenol, "leo", t, log, "Leo", editingId = "1"), null, "editing the same dose")
         eq(AsNeeded.warning(zyr, "ava", t, log, "Ava"), null, "no limits, no warning")
         eq(AsNeeded.limitsText(tylenol), "Every 4 hr · max 5/day", "limits label")
-        eq(AsNeeded.limitsText(PrnMed("x", "X", null, null, 1440, null)), "Once a day", "once a day")
+        eq(AsNeeded.limitsText(PrnMed("x", "X", listOf(PrnAmount(null)), 1440, null)), "Once a day", "once a day")
         eq(AsNeeded.limitsText(zyr), null, "no limits label")
         eq(AsNeeded.waitText(90), "1 hr 30 min", "wait text")
         val h = House(prnMeds = listOf(tylenol, ibu), prnLog = log).withPrnDose(d("old", ibu, "jon", LocalDateTime.now().minusDays(61)))

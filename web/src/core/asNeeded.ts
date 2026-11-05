@@ -6,11 +6,32 @@
  */
 import { clock, parseStamp, stamp } from './dates'
 
-/** A medicine the household gives as needed. memberId null = for anyone. */
+/** One amount of a medicine and who gets it, e.g. "5 mL" for Leo and Ava. No people = anyone. */
+export interface PrnAmount { amount: string | null; memberIds: string[] }
+
+/** A medicine the household gives as needed, with a dose per person (or group of people). */
 export interface PrnMed {
-  id: string; name: string; amount: string | null; memberId: string | null
+  id: string; name: string; doses: PrnAmount[]
   waitMinutes: number | null; maxPerDay: number | null; active: boolean
 }
+
+/** Everyone with their own dose, in the order they were set up. */
+export const peopleOf = (m: PrnMed) => [...new Set(m.doses.flatMap(d => d.memberIds))]
+/** True when one of the doses is for anyone. */
+export const forAnyone = (m: PrnMed) => !m.doses.length || m.doses.some(d => !d.memberIds.length)
+
+/** The dose memberId gets: the one naming them, else one for anyone. With nobody chosen, the only dose. */
+export function doseFor(m: PrnMed, memberId: string | null): PrnAmount | null {
+  const anyone = m.doses.find(d => !d.memberIds.length) ?? null
+  if (memberId == null) return m.doses.length === 1 ? m.doses[0] : anyone
+  return m.doses.find(d => d.memberIds.includes(memberId)) ?? anyone
+}
+
+/** Whether memberId can be given m (nobody chosen yet counts as yes). */
+export const canGive = (m: PrnMed, memberId: string | null) => memberId == null || !m.doses.length || doseFor(m, memberId) != null
+
+/** The one person a medicine is for, if it's for exactly one person. */
+export const onlyPerson = (m: PrnMed) => { const p = peopleOf(m); return p.length === 1 && !forAnyone(m) ? p[0] : null }
 
 /** One dose given. medId null for a one-off medicine that isn't set up. */
 export interface PrnDose {
@@ -25,9 +46,10 @@ const H = 3600000
 
 export const matches = (d: PrnDose, m: PrnMed) => d.medId === m.id || (d.medId == null && d.name.toLowerCase() === m.name.toLowerCase())
 
-/** The person a medicine's status is about: its own person, or whoever had it most recently. */
+/** The one person a medicine is for, or whoever had it most recently. */
 export function personFor(m: PrnMed, log: PrnDose[]): string | null {
-  if (m.memberId) return m.memberId
+  const only = onlyPerson(m)
+  if (only) return only
   let best: PrnDose | null = null
   for (const d of log) if (matches(d, m) && (!best || d.at > best.at)) best = d
   return best?.memberId ?? null
@@ -97,13 +119,21 @@ const str = (o: O, k: string) => (typeof o[k] === 'string' ? o[k] as string : nu
 const nb = (s: string | null) => (s && s.trim() ? s : null)
 const posInt = (o: O, k: string) => (typeof o[k] === 'number' && (o[k] as number) > 0 ? Math.trunc(o[k] as number) : null)
 
-export const prnMedsOut = (l: PrnMed[]) => l.map(m => ({ id: m.id, name: m.name, amount: m.amount, memberId: m.memberId, waitMinutes: m.waitMinutes, maxPerDay: m.maxPerDay, active: m.active }))
+// "amount" and "memberId" are still written (first dose, single person) for app versions before per-person doses.
+export const prnMedsOut = (l: PrnMed[]) => l.map(m => ({ id: m.id, name: m.name,
+  doses: m.doses.map(d => ({ amount: d.amount, memberIds: d.memberIds })), amount: m.doses[0]?.amount ?? null, memberId: onlyPerson(m),
+  waitMinutes: m.waitMinutes, maxPerDay: m.maxPerDay, active: m.active }))
 export const prnLogOut = (l: PrnDose[]) => l.map(d => ({ id: d.id, medId: d.medId, name: d.name, amount: d.amount, memberId: d.memberId, at: stamp(d.at), by: d.by, note: d.note }))
 
 export function prnMedsIn(v: unknown): PrnMed[] {
   return arr(v).map(obj).flatMap(o => {
     const id = str(o, 'id')
-    return id ? [{ id, name: str(o, 'name') ?? '?', amount: nb(str(o, 'amount')), memberId: str(o, 'memberId'),
+    const memberId = str(o, 'memberId')
+    let doses: PrnAmount[] = Array.isArray(o.doses)
+      ? o.doses.map(obj).map(d => ({ amount: nb(str(d, 'amount')), memberIds: [...new Set(arr(d.memberIds).filter((x): x is string => typeof x === 'string'))] }))
+      : [{ amount: nb(str(o, 'amount')), memberIds: memberId ? [memberId] : [] }]
+    if (!doses.length) doses = [{ amount: null, memberIds: [] }]
+    return id ? [{ id, name: str(o, 'name') ?? '?', doses,
       waitMinutes: posInt(o, 'waitMinutes'), maxPerDay: posInt(o, 'maxPerDay'), active: typeof o.active === 'boolean' ? o.active : true }] : []
   })
 }

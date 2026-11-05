@@ -1,19 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { limitsText, personFor, prnStatus, prnWarning, waitText, type PrnDose, type PrnMed } from '../src/core/asNeeded'
+import { canGive, doseFor, limitsText, personFor, prnMedsIn, prnMedsOut, prnStatus, prnWarning, waitText, type PrnDose, type PrnMed } from '../src/core/asNeeded'
 import { emptyHouse, houseFromJson, houseToJson, withPrnDose } from '../src/core/house'
 
 // Same cases as the Android app's checks.
 const t = new Date(2026, 10, 5, 11, 0)
 const at = (h: number, m = 0, dayOffset = 0) => new Date(2026, 10, 5 + dayOffset, h, m)
 const plusH = (d: Date, h: number) => new Date(d.getTime() + h * 3600000)
-const tylenol: PrnMed = { id: 'ty', name: "Children's Tylenol", amount: '5 mL', memberId: 'leo', waitMinutes: 240, maxPerDay: 5, active: true }
-const ibu: PrnMed = { id: 'ib', name: 'Ibuprofen', amount: '200 mg', memberId: null, waitMinutes: 360, maxPerDay: null, active: true }
-const zyr: PrnMed = { id: 'zy', name: 'Zyrtec', amount: '5 mg', memberId: 'ava', waitMinutes: null, maxPerDay: null, active: true }
+const tylenol: PrnMed = { id: 'ty', name: "Children's Tylenol", doses: [{ amount: '5 mL', memberIds: ['leo'] }, { amount: '7.5 mL', memberIds: ['ava'] }], waitMinutes: 240, maxPerDay: 5, active: true }
+const ibu: PrnMed = { id: 'ib', name: 'Ibuprofen', doses: [{ amount: '200 mg', memberIds: [] }], waitMinutes: 360, maxPerDay: null, active: true }
+const zyr: PrnMed = { id: 'zy', name: 'Zyrtec', doses: [{ amount: '5 mg', memberIds: ['ava'] }], waitMinutes: null, maxPerDay: null, active: true }
 const d = (id: string, m: PrnMed | null, who: string | null, when: Date, name = m?.name ?? '?'): PrnDose =>
-  ({ id, medId: m?.id ?? null, name, amount: m?.amount ?? null, memberId: who, at: when, by: 'Sara', note: null })
+  ({ id, medId: m?.id ?? null, name, amount: m ? doseFor(m, who)?.amount ?? null : null, memberId: who, at: when, by: 'Sara', note: null })
 const log = [d('1', tylenol, 'leo', at(9, 40)), d('2', ibu, 'jon', at(7, 5)), d('3', ibu, 'sara', plusH(t, -48)), d('4', null, 'leo', plusH(t, -24), "children's tylenol")]
 
 describe('as-needed medicines', () => {
+  it('has a dose per person', () => {
+    expect(doseFor(tylenol, 'ava')?.amount).toBe('7.5 mL')
+    expect(doseFor(tylenol, 'jon')).toBe(null)
+    expect([canGive(tylenol, 'jon'), canGive(tylenol, 'leo'), canGive(ibu, 'jon')]).toEqual([false, true, true])
+    expect(doseFor(zyr, null)?.amount).toBe('5 mg')
+    expect(prnMedsIn([{ id: 'o', name: 'Old', amount: '1 tab', memberId: 'leo' }])[0].doses).toEqual([{ amount: '1 tab', memberIds: ['leo'] }])
+    expect(prnMedsOut([zyr])[0].memberId).toBe('ava')
+  })
+
   it('works out when the next dose is OK', () => {
     const s = prnStatus(tylenol, 'leo', log, t)
     expect(s.last?.id).toBe('1')

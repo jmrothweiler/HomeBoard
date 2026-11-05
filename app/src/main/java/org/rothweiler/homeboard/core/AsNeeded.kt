@@ -12,16 +12,23 @@ import java.util.Locale
  * HomeBoard never suggests amounts or limits itself.
  */
 
-/** A medicine the household gives as needed. [memberId] null = for anyone. */
+/** One amount of a medicine and who gets it, e.g. "5 mL" for Leo and Ava. No people = anyone. */
+data class PrnAmount(val amount: String?, val memberIds: List<String> = emptyList())
+
+/** A medicine the household gives as needed, with a dose per person (or group of people). */
 data class PrnMed(
     val id: String,
     val name: String,
-    val amount: String?,          // usual amount, e.g. "5 mL"
-    val memberId: String?,
+    val doses: List<PrnAmount>,
     val waitMinutes: Int?,        // shortest time between doses, from the label
     val maxPerDay: Int?,          // most doses in any 24 hours, from the label
     val active: Boolean = true,
-)
+) {
+    /** Everyone with their own dose, in the order they were set up. */
+    val people: List<String> get() = doses.flatMap { it.memberIds }.distinct()
+    /** True when one of the doses is for anyone. */
+    val forAnyone: Boolean get() = doses.isEmpty() || doses.any { it.memberIds.isEmpty() }
+}
 
 /** One dose given. [medId] null for a one-off medicine that isn't set up. */
 data class PrnDose(
@@ -48,9 +55,17 @@ object AsNeeded {
     /** Doses of this medicine: by id, or one-off doses with the same name. */
     fun matches(d: PrnDose, m: PrnMed) = d.medId == m.id || (d.medId == null && d.name.equals(m.name, ignoreCase = true))
 
-    /** The person a medicine's status is about: its own person, or whoever had it most recently. */
+    /** The dose [memberId] gets: the one naming them, else one for anyone. With nobody chosen, the only dose. */
+    fun doseFor(m: PrnMed, memberId: String?): PrnAmount? =
+        if (memberId == null) m.doses.singleOrNull() ?: m.doses.firstOrNull { it.memberIds.isEmpty() }
+        else m.doses.firstOrNull { memberId in it.memberIds } ?: m.doses.firstOrNull { it.memberIds.isEmpty() }
+
+    /** Whether [memberId] can be given [m] (nobody chosen yet counts as yes). */
+    fun canGive(m: PrnMed, memberId: String?) = memberId == null || m.doses.isEmpty() || doseFor(m, memberId) != null
+
+    /** Whoever had a medicine most recently (for a dose that's for anyone). */
     fun personFor(m: PrnMed, log: List<PrnDose>): String? =
-        m.memberId ?: log.filter { matches(it, m) }.maxByOrNull { it.at }?.memberId
+        m.people.singleOrNull()?.takeIf { !m.forAnyone } ?: log.filter { matches(it, m) }.maxByOrNull { it.at }?.memberId
 
     fun status(m: PrnMed, memberId: String?, log: List<PrnDose>, now: LocalDateTime, excludeId: String? = null): PrnStatus {
         val mine = log.filter { matches(it, m) && it.memberId == memberId && it.id != excludeId && !it.at.isAfter(now) }
@@ -112,8 +127,11 @@ object AsNeeded {
 
     /* ---- house file JSON */
 
+    // "amount" and "memberId" are still written (first dose, single person) for app versions before per-person doses.
     fun medsOut(list: List<PrnMed>) = list.map {
-        linkedMapOf("id" to it.id, "name" to it.name, "amount" to it.amount, "memberId" to it.memberId,
+        linkedMapOf("id" to it.id, "name" to it.name,
+            "doses" to it.doses.map { d -> linkedMapOf("amount" to d.amount, "memberIds" to d.memberIds) },
+            "amount" to it.doses.firstOrNull()?.amount, "memberId" to it.people.singleOrNull()?.takeIf { _ -> !it.forAnyone },
             "waitMinutes" to it.waitMinutes, "maxPerDay" to it.maxPerDay, "active" to it.active)
     }
 
@@ -126,7 +144,10 @@ object AsNeeded {
 
     fun meds(v: Any?): List<PrnMed> = v.arr().map { it.obj() }.mapNotNull { o ->
         val id = o.str("id") ?: return@mapNotNull null
-        PrnMed(id, o.str("name") ?: "?", o.str("amount")?.ifBlank { null }, o.str("memberId"),
+        val doses = if (o["doses"] is List<*>) o["doses"].arr().map { it.obj() }.map { d ->
+            PrnAmount(d.str("amount")?.ifBlank { null }, d["memberIds"].arr().filterIsInstance<String>().distinct())
+        } else listOf(PrnAmount(o.str("amount")?.ifBlank { null }, listOfNotNull(o.str("memberId"))))
+        PrnMed(id, o.str("name") ?: "?", doses.ifEmpty { listOf(PrnAmount(null)) },
             posInt(o, "waitMinutes"), posInt(o, "maxPerDay"), o.bool("active", true))
     }
 

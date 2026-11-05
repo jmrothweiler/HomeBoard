@@ -161,6 +161,8 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 .chip.on { background: var(--c); color: #fff; }
 :root[data-theme="dark"] .chip.on { color: #10131a; }
 .chip.dashed { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+.chip.off { background: color-mix(in srgb, var(--faint) 14%, transparent); color: var(--faint); opacity: .55; cursor: default; }
+.chip small { font-weight: 500; opacity: .85; }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; }
 
 .switch { width: 2.9rem; height: 1.65rem; border-radius: 1rem; background: var(--line); border: 0; position: relative; flex: none; padding: 0; }
@@ -337,3 +339,10 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
   .wc { display: none; } .wp { width: 3.3rem; font-size: .8rem; } .wd { width: 3rem; } .wrow { gap: .5rem; }
   .wmeta { margin-left: 0; text-align: left; } .wtemp { font-size: 2.6rem; }
 }
+
+/* As-needed: per-person lines and dose rows in setup */
+.per { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; font-size: .9rem; color: var(--muted); margin-top: 4px; }
+.per > .who { width: 5.5rem; flex: none; }
+.doserow { border: 1px solid var(--line); border-radius: 14px; padding: .7rem .8rem; display: flex; flex-direction: column; gap: .55rem; }
+.doserow > .top { display: flex; gap: .5rem; align-items: center; }
+.doserow > .top > .field { flex: 1; }
