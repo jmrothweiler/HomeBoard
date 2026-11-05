@@ -10,6 +10,8 @@ import { TodoRow } from './Lists'
 import { RecipePhoto } from './Meals'
 import { BoardPreview } from './Board'
 import { TodayWeatherCard } from './Weather'
+import { GiveDoseDialog, PrnDoseRow } from './AsNeeded'
+import type { PrnDose, PrnMed } from '../core/asNeeded'
 import { ymd } from '../core/dates'
 
 export function TodayScreen({ go }: { go: (s: Screen) => void }) {
@@ -26,6 +28,8 @@ export function TodayScreen({ go }: { go: (s: Screen) => void }) {
   const greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
   const [open, setOpen] = useState<CalEvent | null>(null)
   const [adding, setAdding] = useState(false)
+  const [give, setGive] = useState<{ med: PrnMed | null; dose: PrnDose | null } | null>(null)
+  const prnToday = s.house.prnLog.filter(d => ymd(d.at) === t)
   const alert = currentTrashAlert()
 
   const left = (
@@ -74,9 +78,15 @@ export function TodayScreen({ go }: { go: (s: Screen) => void }) {
   const right = (
     <div class="col">
       {tabVisible('weather') && <TodayWeatherCard go={() => go('weather')} />}
-      {doses.length > 0 && tabVisible('meds') && (
-        <Section title="Medications" color={C.meds} action={<Link color={C.meds} onClick={() => go('meds')}>All</Link>}>
+      {tabVisible('meds') && (doses.length > 0 || prnToday.length > 0 || s.house.prnMeds.some(m => m.active)) && (
+        <Section title="Medications" color={C.meds} action={<span class="hrow" style={{ gap: '.2rem' }}>
+          <Link color={C.meds} onClick={() => setGive({ med: null, dose: null })}>+ Give</Link><Link color={C.meds} onClick={() => go('meds')}>All</Link></span>}>
           {doses.map(d => <DoseRow key={d.med.id + d.slot} d={d} onTake={() => logDose(d, 'taken')} onUndo={() => logDose(d, null)} />)}
+          {prnToday.length > 0 && <>
+            <div class="label" style={{ '--c': C.meds }}>As needed today</div>
+            {prnToday.map(d => <PrnDoseRow key={d.id} d={d} compact onClick={() => setGive({ med: null, dose: d })} />)}
+          </>}
+          {!doses.length && !prnToday.length && <Empty>No medications today.</Empty>}
         </Section>
       )}
       {tabVisible('board') && (() => {
@@ -113,6 +123,7 @@ export function TodayScreen({ go }: { go: (s: Screen) => void }) {
       {alert && <TrashBanner day={alert.day} trash={alert.bins.trash} recycling={alert.bins.recycling} tomorrow={alert.tomorrow} nextWeek={alert.bins.trash && !alert.bins.recycling && !!s.house.trash.recycling} />}
       <div class="grid2">{left}{right}</div>
       {open && <EventDialog e={open} onClose={() => setOpen(null)} />}
+      {give && <GiveDoseDialog med={give.med} dose={give.dose} onClose={() => setGive(null)} />}
       {adding && <AddEventDialog day={t} onClose={() => setAdding(false)} />}
     </>
   )

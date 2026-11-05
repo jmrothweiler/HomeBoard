@@ -414,6 +414,25 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         MedCheck.runInBackground(getApplication<Application>(), house)
     }
 
+    /* ---- as-needed medicines */
+
+    fun savePrnMed(m: org.rothweiler.homeboard.core.PrnMed) = act("Saved") {
+        house = Repo.updateHouse { h -> h.copy(prnMeds = if (h.prnMeds.any { it.id == m.id }) h.prnMeds.map { if (it.id == m.id) m else it } else h.prnMeds + m) }
+    }
+
+    fun deletePrnMed(m: org.rothweiler.homeboard.core.PrnMed) = act("Removed") {
+        house = Repo.updateHouse { h -> h.copy(prnMeds = h.prnMeds.filter { it.id != m.id }) }
+    }
+
+    /** Records (or corrects) an as-needed dose. */
+    fun savePrnDose(d: org.rothweiler.homeboard.core.PrnDose, editing: Boolean) = act(if (editing) "Dose updated" else "Dose recorded") {
+        house = Repo.updateHouse { h -> h.withPrnDose(d.copy(by = d.by ?: prefs.deviceName)) }
+    }
+
+    fun deletePrnDose(d: org.rothweiler.homeboard.core.PrnDose) = act("Dose removed") {
+        house = Repo.updateHouse { h -> h.withPrnDose(d, remove = true) }
+    }
+
     fun deleteMed(m: Med) = act("Medication deleted") {
         house = Repo.updateHouse { h -> h.copy(meds = h.meds.filter { it.id != m.id }) }
         MedCheck.runInBackground(getApplication<Application>(), house)

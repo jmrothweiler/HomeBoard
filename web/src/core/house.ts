@@ -9,6 +9,7 @@ import {
 } from './dates'
 import { uuid } from './dav'
 import type { WeatherPlace } from './weather'
+import { prnLogIn, prnLogOut, prnMedsIn, prnMedsOut, prunedLog, type PrnDose, type PrnMed } from './asNeeded'
 
 export interface Member { id: string; name: string; color: string }
 export interface Med {
@@ -50,6 +51,8 @@ export interface House {
   trash: TrashPlan
   boards: BoardInfo[]
   weather: WeatherPlace | null      // where the forecast is for (null = the default place)
+  prnMeds: PrnMed[]                 // medicines given as needed
+  prnLog: PrnDose[]                 // as-needed doses given, newest first
   extra: Record<string, unknown>
 }
 
@@ -60,7 +63,7 @@ export const emptyTrash = (): TrashPlan => ({ trash: null, recycling: null, even
 
 export function emptyHouse(): House {
   return { members: [], stores: [], meds: [], log: {}, groceryHistory: {}, chores: [], choreDone: {},
-    hiddenTabs: [...DEFAULT_HIDDEN_TABS], trash: emptyTrash(), boards: [], weather: null, extra: {} }
+    hiddenTabs: [...DEFAULT_HIDDEN_TABS], trash: emptyTrash(), boards: [], weather: null, prnMeds: [], prnLog: [], extra: {} }
 }
 
 /* ---- tolerant JSON readers */
@@ -81,7 +84,7 @@ export function normSlot(s: string): string | null {
   return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`
 }
 
-const KNOWN = ['version', 'members', 'stores', 'meds', 'log', 'groceryHistory', 'chores', 'choreDone', 'hiddenTabs', 'trash', 'boards', 'weather']
+const KNOWN = ['version', 'members', 'stores', 'meds', 'log', 'groceryHistory', 'chores', 'choreDone', 'hiddenTabs', 'trash', 'boards', 'weather', 'prnMeds', 'prnLog']
 
 export function houseFromJson(text: string): House {
   const root = obj(JSON.parse(text))
@@ -149,6 +152,8 @@ export function houseFromJson(text: string): House {
   h.trash = { trash: pickup(t.trash), recycling: pickup(t.recycling), eveningBefore: bool(t, 'eveningBefore', true),
     morning: bool(t, 'morning', true), delayed: dates(t.delayed), done: dates(t.done) }
   h.boards = arr(root.boards).map(obj).flatMap(o => { const id = str(o, 'id'); return id ? [{ id, name: str(o, 'name') ?? 'Board' }] : [] })
+  h.prnMeds = prnMedsIn(root.prnMeds)
+  h.prnLog = prnLogIn(root.prnLog)
   const w = obj(root.weather)
   if (typeof w.lat === 'number' && typeof w.lon === 'number' && Math.abs(w.lat) <= 90 && Math.abs(w.lon) <= 180) {
     h.weather = { name: str(w, 'name') ?? 'Home', lat: w.lat, lon: w.lon, query: str(w, 'query') }
@@ -174,6 +179,8 @@ export function houseToJson(h: House): string {
   m.trash = { trash: p(h.trash.trash), recycling: p(h.trash.recycling), eveningBefore: h.trash.eveningBefore,
     morning: h.trash.morning, delayed: [...h.trash.delayed].sort(), done: [...h.trash.done].sort() }
   m.boards = h.boards.map(b => ({ id: b.id, name: b.name }))
+  m.prnMeds = prnMedsOut(h.prnMeds)
+  m.prnLog = prnLogOut(h.prnLog)
   if (h.weather) m.weather = { name: h.weather.name, lat: h.weather.lat, lon: h.weather.lon, query: h.weather.query }
   m.groceryHistory = Object.fromEntries(Object.entries(h.groceryHistory).map(([k, g]) =>
     [k, { text: g.text, aisle: g.aisle, count: g.count, last: g.last ? stamp(g.last) : null, store: g.store }]))
@@ -206,6 +213,12 @@ export function withChoreDone(h: House, key: string, done: ChoreDone | null): Ho
   const m = { ...h.choreDone }
   if (done) m[key] = done; else delete m[key]
   return { ...h, choreDone: keepRecent(m) }
+}
+
+/** Adds or replaces an as-needed dose (same id), dropping doses older than 60 days. */
+export function withPrnDose(h: House, d: PrnDose, remove = false): House {
+  const rest = h.prnLog.filter(x => x.id !== d.id)
+  return { ...h, prnLog: prunedLog(remove ? rest : [...rest, d], new Date()) }
 }
 
 export function recordGrocery(h: House, text: string, aisle: string | null, now: Date, store: string | null = null): House {

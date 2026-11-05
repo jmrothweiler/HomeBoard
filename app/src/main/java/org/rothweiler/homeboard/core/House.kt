@@ -53,6 +53,8 @@ data class House(
     val trash: TrashPlan = TrashPlan(),
     val boards: List<BoardInfo> = emptyList(),
     val weather: WeatherPlace? = null,                    // where the forecast is for (null = the default place)
+    val prnMeds: List<PrnMed> = emptyList(),              // medicines given as needed
+    val prnLog: List<PrnDose> = emptyList(),              // as-needed doses given, newest first
     val extra: Map<String, Any?> = emptyMap(),            // unknown keys from newer versions, kept as-is
 ) {
     fun member(id: String?) = members.firstOrNull { it.id == id }
@@ -80,6 +82,8 @@ data class House(
         m["hiddenTabs"] = hiddenTabs.sorted()
         m["trash"] = ExtraJson.trashOut(trash)
         m["boards"] = boards.map { linkedMapOf("id" to it.id, "name" to it.name) }
+        m["prnMeds"] = AsNeeded.medsOut(prnMeds)
+        m["prnLog"] = AsNeeded.logOut(prnLog)
         weather?.let { m["weather"] = linkedMapOf("name" to it.name, "lat" to it.lat, "lon" to it.lon, "query" to it.query) }
         m["groceryHistory"] = groceryHistory.mapValues { (_, g) ->
             linkedMapOf("text" to g.text, "aisle" to g.aisle, "count" to g.count, "last" to g.last?.toString(), "store" to g.store)
@@ -90,7 +94,7 @@ data class House(
     companion object {
         fun fromJson(text: String): House {
             val root = Json.parse(text).obj()
-            val known = setOf("version", "members", "stores", "meds", "log", "groceryHistory", "chores", "choreDone", "hiddenTabs", "trash", "boards", "weather")
+            val known = setOf("version", "members", "stores", "meds", "log", "groceryHistory", "chores", "choreDone", "hiddenTabs", "trash", "boards", "weather", "prnMeds", "prnLog")
             return House(
                 members = root["members"].arr().map { it.obj() }.mapNotNull { o ->
                     val id = o.str("id") ?: return@mapNotNull null
@@ -128,6 +132,8 @@ data class House(
                 hiddenTabs = if ("hiddenTabs" in root) root["hiddenTabs"].arr().mapNotNull { it as? String }.toSet() else DEFAULT_HIDDEN_TABS,
                 trash = ExtraJson.trash(root["trash"]),
                 boards = root["boards"].arr().map { it.obj() }.mapNotNull { o -> o.str("id")?.let { BoardInfo(it, o.str("name") ?: "Board") } },
+                prnMeds = AsNeeded.meds(root["prnMeds"]),
+                prnLog = AsNeeded.log(root["prnLog"]),
                 weather = root["weather"].obj().let { o ->
                     val lat = (o["lat"] as? Number)?.toDouble(); val lon = (o["lon"] as? Number)?.toDouble()
                     if (lat == null || lon == null || lat !in -90.0..90.0 || lon !in -180.0..180.0) null
@@ -162,6 +168,12 @@ data class House(
         if (done == null) m.remove(key) else m[key] = done
         val cutoff = LocalDate.now().minusDays(60).toString()
         return copy(choreDone = m.filterKeys { it.split("|").getOrNull(1).orEmpty() >= cutoff })
+    }
+
+    /** Adds or replaces an as-needed dose (same id), dropping doses older than 60 days. */
+    fun withPrnDose(d: PrnDose, remove: Boolean = false): House {
+        val rest = prnLog.filter { it.id != d.id }
+        return copy(prnLog = AsNeeded.pruned(if (remove) rest else rest + d, LocalDateTime.now()))
     }
 
     fun recordGrocery(text: String, aisle: String?, now: LocalDateTime, store: String? = null): House {

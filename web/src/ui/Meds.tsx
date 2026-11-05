@@ -3,6 +3,8 @@ import { deleteMed, dosesToday, logDose, saveMed, useApp } from '../app'
 import { addDays, shortDate, today, ymd } from '../core/dates'
 import { dosesForDay, memberById, newId, type Med } from '../core/house'
 import { Btn, C, Chip, Dialog, DoseRow, Empty, MemberTag, Section, Switch, slot } from './common'
+import type { PrnDose, PrnMed } from '../core/asNeeded'
+import { GiveDoseDialog, PrnCard, PrnLogCard, PrnMedDialog } from './AsNeeded'
 
 const WEEK: [number, string][] = [[7, 'Sun'], [1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat']]
 const daysSummary = (days: number[]) => (days.length === 7 ? 'Every day' : WEEK.filter(w => days.includes(w[0])).map(w => w[1]).join(', '))
@@ -11,6 +13,8 @@ export function MedsScreen() {
   const s = useApp()
   const [editing, setEditing] = useState<Med | null>(null)
   const [adding, setAdding] = useState(false)
+  const [give, setGive] = useState<{ med: PrnMed | null; dose: PrnDose | null } | null>(null)
+  const [prnMed, setPrnMed] = useState<PrnMed | null | 'new'>(null)
   const doses = dosesToday()
   const t = ymd(s.now)
   const history = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(t, -i)).map(d => [d, dosesForDay(s.house, d, s.now)] as const).filter(([, l]) => l.length)
@@ -18,11 +22,12 @@ export function MedsScreen() {
     <>
       <div class="page-head">
         <h1>Medications</h1>
+        <Btn color={C.meds} onClick={() => setGive({ med: null, dose: null })}>+ Give an as-needed dose</Btn>
         <Btn kind="pri" color={C.meds} onClick={() => setAdding(true)}>+ Add medication</Btn>
       </div>
       <div class="grid2">
         <div class="col">
-          <Section title="Today" color={C.meds}>
+          <Section title="Today · scheduled" color={C.meds}>
             {!doses.length && <Empty>No doses scheduled today.</Empty>}
             {doses.map(d => (
               <div key={d.med.id + d.slot}>
@@ -36,7 +41,8 @@ export function MedsScreen() {
               </div>
             ))}
           </Section>
-          <Section title="Last 7 days" color={C.calendar}>
+          <PrnCard onGive={m => setGive({ med: m, dose: null })} onEditMed={m => setPrnMed(m ?? 'new')} />
+          <Section title="Scheduled · last 7 days" color={C.calendar}>
             {!history.length && <Empty>No history yet.</Empty>}
             {history.map(([day, list]) => {
               const counted = list.filter(x => x.status !== 'upcoming')
@@ -53,6 +59,8 @@ export function MedsScreen() {
             })}
           </Section>
         </div>
+        <div class="col">
+        <PrnLogCard onEdit={d => setGive({ med: null, dose: d })} />
         <Section title="Schedule" color={C.meds}>
           {!s.house.meds.length && <Empty>No medications yet. Add one to get reminders.</Empty>}
           {[...s.house.meds].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())).map(m => (
@@ -69,7 +77,10 @@ export function MedsScreen() {
             </div>
           ))}
         </Section>
+        </div>
       </div>
+      {give && <GiveDoseDialog med={give.med} dose={give.dose} onClose={() => setGive(null)} />}
+      {prnMed && <PrnMedDialog med={prnMed === 'new' ? null : prnMed} onClose={() => setPrnMed(null)} />}
       {adding && <MedDialog med={null} onClose={() => setAdding(false)} />}
       {editing && <MedDialog med={editing} onClose={() => setEditing(null)} />}
     </>

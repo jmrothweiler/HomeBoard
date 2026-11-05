@@ -93,7 +93,7 @@ with their own Nextcloud account, exactly like the app (see "Sharing with the re
 
 Some settings belong to each browser, like each Android device: which lists and calendars to show, the first day of
 the week, display size, light/dark, the device name, and whose medication reminders to show. Everything else (people,
-stores, medications, chores, trash days, tabs, boards) is shared through Nextcloud.
+stores, medications, as-needed doses, chores, trash days, tabs, boards) is shared through Nextcloud.
 
 - **Medication reminders** appear while HomeBoard is open in a tab: tick the people under **Settings → This browser**
   and switch on **Desktop notifications**. Browsers can't remind you when HomeBoard isn't open — that's what the

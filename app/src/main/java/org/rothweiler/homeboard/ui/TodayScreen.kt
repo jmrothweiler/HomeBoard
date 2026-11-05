@@ -1,6 +1,11 @@
 package org.rothweiler.homeboard.ui
 
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.rothweiler.homeboard.core.PrnDose
+import org.rothweiler.homeboard.core.PrnMed
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.border
@@ -118,6 +123,10 @@ fun TodayScreen(vm: HomeViewModel, wide: Boolean, go: (Screen) -> Unit, openEven
     val openTodos = vm.todos.filter { !it.done }
     val openGroc = vm.groceries.filter { !it.done }
     val doses = vm.dosesToday()
+    val prnToday = vm.house.prnLog.filter { it.at.toLocalDate() == today }
+    val prnMeds = vm.house.prnMeds.any { it.active }
+    var giving by remember { mutableStateOf<Pair<PrnMed?, Boolean>?>(null) }
+    var editDose by remember { mutableStateOf<PrnDose?>(null) }
     val greet = when (now.hour) { in 0..11 -> "Good morning"; in 12..16 -> "Good afternoon"; else -> "Good evening" }
 
     val left: @Composable () -> Unit = {
@@ -162,8 +171,16 @@ fun TodayScreen(vm: HomeViewModel, wide: Boolean, go: (Screen) -> Unit, openEven
     val right: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (wide && weatherOn) TodayWeatherCard(vm) { go(Screen.WEATHER) }
-            if (doses.isNotEmpty() && vm.tabVisible("meds")) Section("Medications", tint = HB.meds, action = { TextButton(onClick = { go(Screen.MEDS) }) { Text("All", color = HB.meds) } }) {
+            if ((doses.isNotEmpty() || prnToday.isNotEmpty() || prnMeds) && vm.tabVisible("meds")) Section("Medications", tint = HB.meds, action = {
+                if (prnMeds) TextButton(onClick = { giving = null to true }) { Text("+ Give", color = HB.meds) }
+                TextButton(onClick = { go(Screen.MEDS) }) { Text("All", color = HB.meds) }
+            }) {
                 doses.forEachIndexed { i, d -> if (i > 0) Divider(); DoseRow(vm, d) }
+                if (prnToday.isNotEmpty()) {
+                    Text("As needed today", color = HB.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = if (doses.isEmpty()) 0.dp else 12.dp, bottom = 2.dp))
+                    prnToday.forEachIndexed { i, d -> if (i > 0) Divider(); PrnDoseRow(vm, d, compact = true) { editDose = d } }
+                } else if (doses.isEmpty()) Empty("No doses given today.")
             }
             if (vm.tabVisible("board")) {
                 val first = vm.boardList().first()
@@ -205,6 +222,8 @@ fun TodayScreen(vm: HomeViewModel, wide: Boolean, go: (Screen) -> Unit, openEven
             left(); right()
         }
     }
+    giving?.let { GiveDoseDialog(vm, null, null) { giving = null } }
+    editDose?.let { d -> GiveDoseDialog(vm, null, d) { editDose = null } }
 }
 
 /** Shown at the top of the screen when something can't sync. */

@@ -1,6 +1,8 @@
 package org.rothweiler.homeboard.ui
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import org.rothweiler.homeboard.core.PrnDose
+import org.rothweiler.homeboard.core.PrnMed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,17 +46,21 @@ private fun daysSummary(days: Set<Int>) =
 fun MedsScreen(vm: HomeViewModel, wide: Boolean) {
     var editing by remember { mutableStateOf<Med?>(null) }
     var adding by remember { mutableStateOf(false) }
+    // As-needed dialogs. The pair's flag just means "open"; the medicine may be null (none chosen / new).
+    var giving by remember { mutableStateOf<Pair<PrnMed?, Boolean>?>(null) }
+    var editDose by remember { mutableStateOf<PrnDose?>(null) }
+    var editPrn by remember { mutableStateOf<Pair<PrnMed?, Boolean>?>(null) }
     val doses = vm.dosesToday()
     val now = vm.now
 
     val todayCard: @Composable () -> Unit = {
-        Section("Today", tint = HB.meds) {
+        Section("Today · scheduled", tint = HB.meds) {
             if (doses.isEmpty()) Empty("No doses scheduled today.")
             doses.forEachIndexed { i, d -> if (i > 0) Divider(); DoseRow(vm, d) }
         }
     }
     val history: @Composable () -> Unit = {
-        Section("Last 7 days", tint = HB.calendar) {
+        Section("Scheduled · last 7 days", tint = HB.calendar) {
             val rows = (0L..6L).map { now.toLocalDate().minusDays(it) }.map { day -> day to Doses.forDay(vm.house, day, now) }.filter { it.second.isNotEmpty() }
             if (rows.isEmpty()) Empty("No history yet.")
             rows.forEachIndexed { i, (day, list) ->
@@ -95,14 +101,24 @@ fun MedsScreen(vm: HomeViewModel, wide: Boolean) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        ScreenTitle("Medications") { PrimaryButton("+ Add medication") { adding = true } }
+        ScreenTitle("Medications") {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PlainButton("+ Give an as-needed dose", color = HB.meds) { giving = null to true }
+                PrimaryButton("+ Add medication") { adding = true }
+            }
+        }
+        val prn: @Composable () -> Unit = { PrnCard(vm, onGive = { giving = it to true }, onEditMed = { editPrn = it to true }) }
+        val prnLog: @Composable () -> Unit = { PrnLogCard(vm) { editDose = it } }
         if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1.2f), verticalArrangement = Arrangement.spacedBy(16.dp)) { todayCard(); history() }
-            Box(Modifier.weight(1f)) { schedule() }
+            Column(Modifier.weight(1.2f), verticalArrangement = Arrangement.spacedBy(16.dp)) { todayCard(); prn(); history() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { prnLog(); schedule() }
         } else {
-            todayCard(); schedule(); history()
+            todayCard(); prn(); prnLog(); schedule(); history()
         }
     }
+    giving?.let { (m, _) -> GiveDoseDialog(vm, m, null) { giving = null } }
+    editDose?.let { d -> GiveDoseDialog(vm, null, d) { editDose = null } }
+    editPrn?.let { (m, _) -> PrnMedDialog(vm, m) { editPrn = null } }
     if (adding) MedDialog(vm, null) { adding = false }
     editing?.let { m -> MedDialog(vm, m) { editing = null } }
 }

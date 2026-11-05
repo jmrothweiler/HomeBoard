@@ -19,7 +19,7 @@ There's also a web version for computers, in [`web/`](web/README.md). It runs on
 | Dinner plan | A Nextcloud calendar (e.g. "Meals"), one event per dinner | Nextcloud Calendar, phone calendars |
 | Recipes | The Nextcloud **Cookbook** app | Cookbook app |
 | Whiteboards | `HomeBoard/boards/*.json` (pictures in `HomeBoard/Board pictures/`) | Nextcloud Files |
-| People, stores, medications, dose log, chores, trash schedule, weather place, tabs, shopping history | `HomeBoard/house.json` in Files | Nextcloud Files |
+| People, stores, medications, dose log, as-needed medicines and doses, chores, trash schedule, weather place, tabs, shopping history | `HomeBoard/house.json` in Files | Nextcloud Files |
 
 Nothing is stored only on a device, so a phone can be lost or replaced without losing anything.
 
@@ -36,7 +36,9 @@ Nothing is stored only on a device, so a phone can be lost or replaced without l
    in the browser page that opens; HomeBoard receives its own app password automatically.
 2. **To-Do** tab → create a list (e.g. "HomeBoard To-Do"). **Shopping** tab → create "Shopping", then tap **+ Store** to add the shops you use.
 3. **Settings → Household** → add each person and pick a color.
-4. **Meds** tab → add medications with their times and days.
+4. **Meds** tab → add medications with their times and days. Under **As needed**, add the medicines you give
+   only when someone needs them (a fever reducer, allergy medicine), with the wait between doses and the most
+   doses in 24 hours from the label if you like.
 
 ## Sharing with the rest of the family
 
@@ -88,6 +90,14 @@ Tip: the wall tablet can use a separate "family" Nextcloud account that everythi
 - **Settings → Tabs** turns Weather, To-Do, Shopping, Meals, Chores, Board and Meds on or off for the whole household.
 - If To-Do and Shopping ever show the same items, they're pointed at the same Nextcloud list; the app shows
   a warning with a one-tap fix.
+
+## As-needed medicines
+
+Tap **+ Give** on the Meds tab or the Today screen to record a dose: who, which medicine (or **Other…** for a
+one-off), the amount, the time and a note such as a temperature. If the medicine has a wait or a daily limit,
+the Meds tab shows **OK now** or **Next OK 1:40 PM** for each one, and the dose dialog warns when a dose
+would be too soon. There are no alerts for these. The log keeps the last 60 days; tap a dose to fix or delete it.
+HomeBoard only checks against the limits you enter, so copy them from the package label.
 
 ## The wall tablet
 

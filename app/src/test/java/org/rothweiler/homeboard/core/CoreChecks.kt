@@ -21,7 +21,7 @@ object CoreChecks {
 
     fun runAll(): Int {
         count = 0
-        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather()
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded()
         return count
     }
 
@@ -515,6 +515,53 @@ END:VCALENDAR
         eq(House.fromJson("{}").weather, null, "no place yet")
         eq(House.fromJson("{\"weather\": {\"lat\": 200, \"lon\": 1}}").weather, null, "bad coordinates ignored")
         check(runCatching { Weather.parseForecast("{\"error\": true, \"reason\": \"Latitude out of range\"}") }.exceptionOrNull()?.message == "Latitude out of range", "service error message")
+    }
+
+    fun asNeeded() {
+        val t = LocalDateTime.of(2026, 11, 5, 11, 0)
+        val tylenol = PrnMed("ty", "Children's Tylenol", "5 mL", "leo", waitMinutes = 240, maxPerDay = 5)
+        val ibu = PrnMed("ib", "Ibuprofen", "200 mg", null, waitMinutes = 360, maxPerDay = null)
+        val zyr = PrnMed("zy", "Zyrtec", "5 mg", "ava", waitMinutes = null, maxPerDay = null)
+        fun d(id: String, m: PrnMed?, who: String?, at: LocalDateTime, name: String = m?.name ?: "?") =
+            PrnDose(id, m?.id, name, m?.amount, who, at, "Sara", null)
+        val log = listOf(
+            d("1", tylenol, "leo", t.withHour(9).withMinute(40)),
+            d("2", ibu, "jon", t.withHour(7).withMinute(5)),
+            d("3", ibu, "sara", t.minusDays(2)),
+            d("4", null, "leo", t.minusDays(1), name = "children's tylenol"),
+        )
+        val s = AsNeeded.status(tylenol, "leo", log, t)
+        eq(s.last?.id, "1", "latest dose")
+        eq(s.nextOk, t.withHour(13).withMinute(40), "next OK after the wait")
+        eq(s.okNow, false, "not yet")
+        eq(AsNeeded.status(tylenol, "leo", log, t.withHour(13).withMinute(40)).okNow, true, "OK exactly at the wait")
+        eq(AsNeeded.status(tylenol, "ava", log, t).okNow, true, "other person unaffected")
+        eq(AsNeeded.personFor(ibu, log), "jon", "anyone-medicine follows the latest person")
+        eq(AsNeeded.status(ibu, "jon", log, t).nextOk, t.withHour(13).withMinute(5), "ibuprofen for Jon")
+        val z = AsNeeded.status(zyr, "ava", log, t)
+        eq(z.limited to z.okNow, false to true, "no limits = always OK")
+        // One-off doses with the same name count toward the medicine.
+        eq(AsNeeded.status(tylenol, "leo", log, t.minusHours(12)).last?.id, "4", "one-off counted by name")
+        // Daily limit: 5 doses in 24 hours blocks until the oldest of them is 24 hours old.
+        val busy = (0 until 5).map { d("b$it", tylenol, "leo", t.minusHours(20L - it * 4)) }
+        val sb = AsNeeded.status(tylenol, "leo", busy, t)
+        eq(sb.in24h, 5, "five in a day")
+        eq(sb.nextOk, t.plusHours(4), "limit frees up 24 h after the first")
+        check(AsNeeded.warning(tylenol, "leo", t, busy, "Leo")!!.contains("at most 5 a day"), "limit warning")
+        eq(AsNeeded.warning(tylenol, "leo", t, log, "Leo"), "Leo had Children's Tylenol at 9:40 AM (1 hr 20 min earlier). You set every 4 hours.", "wait warning")
+        eq(AsNeeded.warning(tylenol, "leo", t.withHour(14), log, "Leo"), null, "fine later")
+        eq(AsNeeded.warning(tylenol, "leo", t, log, "Leo", editingId = "1"), null, "editing the same dose")
+        eq(AsNeeded.warning(zyr, "ava", t, log, "Ava"), null, "no limits, no warning")
+        eq(AsNeeded.limitsText(tylenol), "Every 4 hr · max 5/day", "limits label")
+        eq(AsNeeded.limitsText(PrnMed("x", "X", null, null, 1440, null)), "Once a day", "once a day")
+        eq(AsNeeded.limitsText(zyr), null, "no limits label")
+        eq(AsNeeded.waitText(90), "1 hr 30 min", "wait text")
+        val h = House(prnMeds = listOf(tylenol, ibu), prnLog = log).withPrnDose(d("old", ibu, "jon", LocalDateTime.now().minusDays(61)))
+        val back = House.fromJson(h.toJson())
+        eq(back.prnMeds, h.prnMeds, "medicines round trip")
+        check(back.prnLog.none { it.id == "old" } && back.prnLog.size == 4, "doses over 60 days old dropped")
+        eq(House.fromJson(House(prnLog = log).toJson()).prnLog, log.sortedByDescending { it.at }, "doses round trip, newest first")
+        eq(House.fromJson(House(prnLog = log).withPrnDose(log[0], remove = true).toJson()).prnLog.any { it.id == "1" }, false, "remove a dose")
     }
 
     fun fileUrls() {

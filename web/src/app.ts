@@ -9,7 +9,7 @@ import {
   addDays, addMinutes, atStart, atTime, firstOfMonth, startOfWeek, today, ymd, type LocalDate,
 } from './core/dates'
 import {
-  choreKey, choresForDay, pickupScheduled, dosesDue, dosesForDay, emptyHouse, memberByName, prunedTrash, recordGrocery,
+  choreKey, choresForDay, pickupScheduled, withPrnDose, dosesDue, dosesForDay, emptyHouse, memberByName, prunedTrash, recordGrocery,
   storeByName, trashAlert, upsert, withChoreDone, withLog, type Chore, type ChoreTask, type Dose, type DoseState,
   type House, type Med, type Member, type Store, type TrashPlan, type BoardInfo,
 } from './core/house'
@@ -18,6 +18,7 @@ import { emptyBoard, applyOp, newBoardId, drawBoard, BOARD_ASPECT, type Board, t
 import { BoardStore, HouseStore } from './core/stores'
 import { dominantColor } from './core/color'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
+import type { PrnDose, PrnMed } from './core/asNeeded'
 import { DEFAULT_WEATHER_PLACE, forecastUrl, geocodeUrl, parseForecast, parseGeocode, type Forecast, type WeatherPlace } from './core/weather'
 import { NC_PREFIX, fetchFavicon, getSession, http, imagePixels, loginPoll, loginStart, logout, toPng, whenSignedOut } from './net'
 
@@ -493,6 +494,18 @@ export function logDose(d: Dose, st: DoseState | null, minutes = 10) {
     set({ now: new Date() })
   })
 }
+
+/* ---- as-needed medicines */
+
+export function savePrnMed(m: PrnMed) { return act('Saved', async () => { await updateHouse(h => ({ ...h, prnMeds: upsert(h.prnMeds, m) })) }) }
+export function deletePrnMed(m: PrnMed) {
+  return act('Removed', async () => { await updateHouse(h => ({ ...h, prnMeds: h.prnMeds.filter(x => x.id !== m.id) })) })
+}
+/** Records (or corrects) an as-needed dose. */
+export function savePrnDose(d: PrnDose, editing: boolean) {
+  return act(editing ? 'Dose updated' : 'Dose recorded', async () => { await updateHouse(h => withPrnDose(h, { ...d, by: d.by ?? state.prefs.deviceName })) })
+}
+export function deletePrnDose(d: PrnDose) { return act('Dose removed', async () => { await updateHouse(h => withPrnDose(h, d, true)) }) }
 
 export const dosesToday = () => dosesForDay(state.house, ymd(state.now), state.now)
 
