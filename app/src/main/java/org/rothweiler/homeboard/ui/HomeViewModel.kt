@@ -59,6 +59,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         displaySize = size
     }
 
+    var weatherCard by mutableStateOf(prefs.weatherCard)
+    fun chooseWeatherCard(style: String) {
+        prefs.weatherCard = style
+        weatherCard = style
+    }
+
     private var eventsLoadedAt: LocalDateTime? = null
     private var refreshJob: Job? = null
 
@@ -73,6 +79,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 val cals = Repo.io { Repo.dav.listCalendars() }
                 calendars = cals
                 house = Repo.loadHouse()
+                if (tabVisible("weather")) loadWeather()
                 loadLists()
                 val stale = eventsLoadedAt?.let { it.plusMinutes(5) < LocalDateTime.now() || it.toLocalDate() != LocalDate.now() } ?: true
                 if (force || stale) {
@@ -686,6 +693,47 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /* ================================================================ tabs */
 
     fun tabVisible(name: String) = name !in house.hiddenTabs
+
+    /* ================================================================ weather */
+
+    var forecast by mutableStateOf<org.rothweiler.homeboard.core.Forecast?>(null)
+    var forecastAt by mutableStateOf<LocalDateTime?>(null)
+    var weatherProblem by mutableStateOf<String?>(null)
+    private var forecastFor: org.rothweiler.homeboard.core.WeatherPlace? = null
+    private var weatherJob: Job? = null
+
+    fun weatherPlace() = house.weather ?: org.rothweiler.homeboard.core.DEFAULT_WEATHER_PLACE
+
+    /** Gets the forecast from Open-Meteo, at most every 30 minutes unless forced. */
+    fun loadWeather(force: Boolean = false) {
+        val p = weatherPlace()
+        val fresh = forecastAt?.let { it.plusMinutes(30) > LocalDateTime.now() } == true && forecastFor == p
+        if ((fresh && !force) || weatherJob?.isActive == true) return
+        weatherJob = viewModelScope.launch {
+            try {
+                val text = Repo.fetchText(org.rothweiler.homeboard.core.Weather.forecastUrl(p))
+                forecast = Repo.io { org.rothweiler.homeboard.core.Weather.parseForecast(text) }
+                forecastFor = p
+                forecastAt = LocalDateTime.now()
+                weatherProblem = null
+            } catch (e: Exception) {
+                weatherProblem = e.message ?: "Couldn't get the forecast."
+            }
+        }
+    }
+
+    /** Towns or ZIP codes matching a search. */
+    suspend fun searchPlaces(q: String): List<org.rothweiler.homeboard.core.WeatherPlace> {
+        val text = Repo.fetchText(org.rothweiler.homeboard.core.Weather.geocodeUrl(q))
+        return org.rothweiler.homeboard.core.Weather.parseGeocode(text, q)
+    }
+
+    fun setWeatherPlace(p: org.rothweiler.homeboard.core.WeatherPlace) = act("Weather is now for ${p.name}") {
+        house = Repo.updateHouse { h -> h.copy(weather = p) }
+        forecast = null
+        forecastAt = null
+        loadWeather(force = true)
+    }
 
     fun setTabVisible(name: String, on: Boolean) = act {
         house = Repo.updateHouse { h -> h.copy(hiddenTabs = if (on) h.hiddenTabs - name else h.hiddenTabs + name) }

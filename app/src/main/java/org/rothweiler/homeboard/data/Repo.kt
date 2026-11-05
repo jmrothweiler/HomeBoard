@@ -85,6 +85,20 @@ object Repo {
         }
     }
 
+    /** Reads a public web address as text (used for the weather service, which needs no sign-in). */
+    suspend fun fetchText(url: String): String = withContext(Dispatchers.IO) {
+        val req = okhttp3.Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+        try {
+            httpClient.newCall(req).execute().use { r ->
+                val body = r.body?.string() ?: ""
+                if (!r.isSuccessful && !body.contains("\"error\"")) throw DavException("The weather service answered ${r.code}.")
+                body
+            }
+        } catch (e: java.io.IOException) {
+            throw DavException("Couldn't reach the weather service.")
+        }
+    }
+
     /**
      * Finds a website's icon and returns it as a 128×128 PNG. Tries the icons the page declares,
      * then the usual /apple-touch-icon.png and /favicon.ico, then DuckDuckGo's icon service.

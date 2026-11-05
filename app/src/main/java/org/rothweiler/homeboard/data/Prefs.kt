@@ -41,6 +41,8 @@ class Prefs(ctx: Context) {
 
     /** Nextcloud calendar that holds the dinner plan. */
     var mealsCalendar: String? get() = str("mealsCalendar"); set(v) = put("mealsCalendar", v)
+    /** Weather card on the Today screen on this device: "full" (default) or "compact". */
+    var weatherCard: String get() = str("weatherCard") ?: "full"; set(v) = put("weatherCard", v)
     var deviceName: String get() = str("deviceName") ?: (Build.MODEL ?: "Android"); set(v) = put("deviceName", v)
 
     fun signOut() {

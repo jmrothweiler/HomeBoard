@@ -158,8 +158,10 @@ fun TodayScreen(vm: HomeViewModel, wide: Boolean, go: (Screen) -> Unit, openEven
             }
         }
     }
+    val weatherOn = vm.tabVisible("weather")
     val right: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (wide && weatherOn) TodayWeatherCard(vm) { go(Screen.WEATHER) }
             if (doses.isNotEmpty() && vm.tabVisible("meds")) Section("Medications", tint = HB.meds, action = { TextButton(onClick = { go(Screen.MEDS) }) { Text("All", color = HB.meds) } }) {
                 doses.forEachIndexed { i, d -> if (i > 0) Divider(); DoseRow(vm, d) }
             }
@@ -199,6 +201,7 @@ fun TodayScreen(vm: HomeViewModel, wide: Boolean, go: (Screen) -> Unit, openEven
                 Box(Modifier.weight(1f)) { right() }
             }
         } else {
+            if (weatherOn) TodayWeatherCard(vm) { go(Screen.WEATHER) }
             left(); right()
         }
     }

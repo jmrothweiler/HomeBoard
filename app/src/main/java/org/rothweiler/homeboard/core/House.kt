@@ -52,6 +52,7 @@ data class House(
     val hiddenTabs: Set<String> = DEFAULT_HIDDEN_TABS,        // tab names switched off for the household
     val trash: TrashPlan = TrashPlan(),
     val boards: List<BoardInfo> = emptyList(),
+    val weather: WeatherPlace? = null,                    // where the forecast is for (null = the default place)
     val extra: Map<String, Any?> = emptyMap(),            // unknown keys from newer versions, kept as-is
 ) {
     fun member(id: String?) = members.firstOrNull { it.id == id }
@@ -79,6 +80,7 @@ data class House(
         m["hiddenTabs"] = hiddenTabs.sorted()
         m["trash"] = ExtraJson.trashOut(trash)
         m["boards"] = boards.map { linkedMapOf("id" to it.id, "name" to it.name) }
+        weather?.let { m["weather"] = linkedMapOf("name" to it.name, "lat" to it.lat, "lon" to it.lon, "query" to it.query) }
         m["groceryHistory"] = groceryHistory.mapValues { (_, g) ->
             linkedMapOf("text" to g.text, "aisle" to g.aisle, "count" to g.count, "last" to g.last?.toString(), "store" to g.store)
         }
@@ -88,7 +90,7 @@ data class House(
     companion object {
         fun fromJson(text: String): House {
             val root = Json.parse(text).obj()
-            val known = setOf("version", "members", "stores", "meds", "log", "groceryHistory", "chores", "choreDone", "hiddenTabs", "trash", "boards")
+            val known = setOf("version", "members", "stores", "meds", "log", "groceryHistory", "chores", "choreDone", "hiddenTabs", "trash", "boards", "weather")
             return House(
                 members = root["members"].arr().map { it.obj() }.mapNotNull { o ->
                     val id = o.str("id") ?: return@mapNotNull null
@@ -126,6 +128,11 @@ data class House(
                 hiddenTabs = if ("hiddenTabs" in root) root["hiddenTabs"].arr().mapNotNull { it as? String }.toSet() else DEFAULT_HIDDEN_TABS,
                 trash = ExtraJson.trash(root["trash"]),
                 boards = root["boards"].arr().map { it.obj() }.mapNotNull { o -> o.str("id")?.let { BoardInfo(it, o.str("name") ?: "Board") } },
+                weather = root["weather"].obj().let { o ->
+                    val lat = (o["lat"] as? Number)?.toDouble(); val lon = (o["lon"] as? Number)?.toDouble()
+                    if (lat == null || lon == null || lat !in -90.0..90.0 || lon !in -180.0..180.0) null
+                    else WeatherPlace(o.str("name") ?: "Home", lat, lon, o.str("query"))
+                },
                 extra = root.filterKeys { it !in known },
             )
         }

@@ -8,6 +8,7 @@ import {
   stamp, today, weeksBetween, ymd, type LocalDate, firstOfMonth, hhmm,
 } from './dates'
 import { uuid } from './dav'
+import type { WeatherPlace } from './weather'
 
 export interface Member { id: string; name: string; color: string }
 export interface Med {
@@ -48,6 +49,7 @@ export interface House {
   hiddenTabs: string[]
   trash: TrashPlan
   boards: BoardInfo[]
+  weather: WeatherPlace | null      // where the forecast is for (null = the default place)
   extra: Record<string, unknown>
 }
 
@@ -58,7 +60,7 @@ export const emptyTrash = (): TrashPlan => ({ trash: null, recycling: null, even
 
 export function emptyHouse(): House {
   return { members: [], stores: [], meds: [], log: {}, groceryHistory: {}, chores: [], choreDone: {},
-    hiddenTabs: [...DEFAULT_HIDDEN_TABS], trash: emptyTrash(), boards: [], extra: {} }
+    hiddenTabs: [...DEFAULT_HIDDEN_TABS], trash: emptyTrash(), boards: [], weather: null, extra: {} }
 }
 
 /* ---- tolerant JSON readers */
@@ -79,7 +81,7 @@ export function normSlot(s: string): string | null {
   return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`
 }
 
-const KNOWN = ['version', 'members', 'stores', 'meds', 'log', 'groceryHistory', 'chores', 'choreDone', 'hiddenTabs', 'trash', 'boards']
+const KNOWN = ['version', 'members', 'stores', 'meds', 'log', 'groceryHistory', 'chores', 'choreDone', 'hiddenTabs', 'trash', 'boards', 'weather']
 
 export function houseFromJson(text: string): House {
   const root = obj(JSON.parse(text))
@@ -147,6 +149,10 @@ export function houseFromJson(text: string): House {
   h.trash = { trash: pickup(t.trash), recycling: pickup(t.recycling), eveningBefore: bool(t, 'eveningBefore', true),
     morning: bool(t, 'morning', true), delayed: dates(t.delayed), done: dates(t.done) }
   h.boards = arr(root.boards).map(obj).flatMap(o => { const id = str(o, 'id'); return id ? [{ id, name: str(o, 'name') ?? 'Board' }] : [] })
+  const w = obj(root.weather)
+  if (typeof w.lat === 'number' && typeof w.lon === 'number' && Math.abs(w.lat) <= 90 && Math.abs(w.lon) <= 180) {
+    h.weather = { name: str(w, 'name') ?? 'Home', lat: w.lat, lon: w.lon, query: str(w, 'query') }
+  }
   return h
 }
 
@@ -168,6 +174,7 @@ export function houseToJson(h: House): string {
   m.trash = { trash: p(h.trash.trash), recycling: p(h.trash.recycling), eveningBefore: h.trash.eveningBefore,
     morning: h.trash.morning, delayed: [...h.trash.delayed].sort(), done: [...h.trash.done].sort() }
   m.boards = h.boards.map(b => ({ id: b.id, name: b.name }))
+  if (h.weather) m.weather = { name: h.weather.name, lat: h.weather.lat, lon: h.weather.lon, query: h.weather.query }
   m.groceryHistory = Object.fromEntries(Object.entries(h.groceryHistory).map(([k, g]) =>
     [k, { text: g.text, aisle: g.aisle, count: g.count, last: g.last ? stamp(g.last) : null, store: g.store }]))
   return JSON.stringify(m, null, 2) + '\n'

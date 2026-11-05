@@ -19,7 +19,7 @@ There's also a web version for computers, in [`web/`](web/README.md). It runs on
 | Dinner plan | A Nextcloud calendar (e.g. "Meals"), one event per dinner | Nextcloud Calendar, phone calendars |
 | Recipes | The Nextcloud **Cookbook** app | Cookbook app |
 | Whiteboards | `HomeBoard/boards/*.json` (pictures in `HomeBoard/Board pictures/`) | Nextcloud Files |
-| People, stores, medications, dose log, chores, trash schedule, tabs, shopping history | `HomeBoard/house.json` in Files | Nextcloud Files |
+| People, stores, medications, dose log, chores, trash schedule, weather place, tabs, shopping history | `HomeBoard/house.json` in Files | Nextcloud Files |
 
 Nothing is stored only on a device, so a phone can be lost or replaced without losing anything.
 
@@ -71,6 +71,11 @@ Tip: the wall tablet can use a separate "family" Nextcloud account that everythi
   the ingredients you need, pick a store and tap **Add to Shopping**. **Add this week's ingredients**
   gathers everything the planned dinners need that isn't already on the list. Dinners are events in a
   "Meals" calendar (HomeBoard creates it); share it with the family so everyone sees the plan.
+- **Weather:** a 7-day forecast, the next 12 hours, and a weather card on Today. The forecast comes from
+  [Open-Meteo](https://open-meteo.com/) (free, no account). Pick the place under **Settings → Weather** by ZIP code or
+  town; it's shared by the whole household. Each device chooses its Today card under **Settings → Weather**: **Full**
+  (with a 5-day strip) or **Compact** (current weather plus one line about rain, snow, storms, heat, cold or wind in the
+  next three days).
 - **Chores:** off until you switch it on in **Settings → Tabs**. Each person gets a column of today's
   chores; chores can rotate between people and earn kids 1–3 stars (weekly totals reset on Sunday).
 - **Trash & recycling:** set the pickup days in **Settings → Trash & recycling**. Today shows a banner the
@@ -80,7 +85,7 @@ Tip: the wall tablet can use a separate "family" Nextcloud account that everythi
   sticky notes (drag to move, tap to edit), and keep several boards. Boards are saved in
   `HomeBoard/boards/` and sync between devices within seconds. **Save as picture** puts a PNG in
   `HomeBoard/Board pictures/`.
-- **Settings → Tabs** turns To-Do, Shopping, Meals, Chores, Board and Meds on or off for the whole household.
+- **Settings → Tabs** turns Weather, To-Do, Shopping, Meals, Chores, Board and Meds on or off for the whole household.
 - If To-Do and Shopping ever show the same items, they're pointed at the same Nextcloud list; the app shows
   a warning with a one-tap fix.
 

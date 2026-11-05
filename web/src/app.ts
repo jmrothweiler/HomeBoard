@@ -18,12 +18,13 @@ import { emptyBoard, applyOp, newBoardId, drawBoard, BOARD_ASPECT, type Board, t
 import { BoardStore, HouseStore } from './core/stores'
 import { dominantColor } from './core/color'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
+import { DEFAULT_WEATHER_PLACE, forecastUrl, geocodeUrl, parseForecast, parseGeocode, type Forecast, type WeatherPlace } from './core/weather'
 import { NC_PREFIX, fetchFavicon, getSession, http, imagePixels, loginPoll, loginStart, logout, toPng, whenSignedOut } from './net'
 
 export type ListKind = 'todo' | 'grocery'
 export const AISLES = ['Produce', 'Dairy', 'Meat & Fish', 'Bakery', 'Pantry', 'Frozen', 'Drinks', 'Household', 'Personal care']
 
-export type Screen = 'today' | 'calendar' | 'todo' | 'shopping' | 'meals' | 'chores' | 'board' | 'meds' | 'settings'
+export type Screen = 'today' | 'calendar' | 'weather' | 'todo' | 'shopping' | 'meals' | 'chores' | 'board' | 'meds' | 'settings'
 
 export interface State {
   ready: boolean
@@ -60,6 +61,11 @@ export interface State {
   todayDinners: CalEvent[]
   // boards
   boards: Record<string, Board>
+  // weather
+  forecast: Forecast | null
+  forecastFor: string | null      // "lat,lon" the forecast is for
+  forecastAt: Date | null
+  weatherProblem: string | null
 }
 
 const prefs0 = loadPrefs()
@@ -71,6 +77,7 @@ export const state: State = {
   problem: null, message: null, prefs: prefs0, loginBusy: null, loginError: null, loginUrl: null,
   recipes: [], recipesLoaded: false, cookbookProblem: null, recipeCache: {},
   mealsWeekStart: startOfWeek(today(), prefs0.weekFirstDay), mealEvents: [], todayDinners: [], boards: {},
+  forecast: null, forecastFor: null, forecastAt: null, weatherProblem: null,
 }
 
 const listeners = new Set<() => void>()
@@ -193,6 +200,7 @@ export async function refresh(force = false) {
     const cals = await dav.listCalendars()
     set({ calendars: cals })
     set({ house: await houseStore().load(), houseLoaded: true })
+    if (tabVisible('weather')) loadWeather()
     await loadLists()
     const stale = !eventsLoadedAt || eventsLoadedAt.getTime() + 5 * 60000 < Date.now() || ymd(eventsLoadedAt) !== today()
     if (force || stale) {
@@ -763,4 +771,40 @@ export async function downloadBoardPicture(id: string) {
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 5000)
   } catch (e) { toast((e as Error).message) }
+}
+
+/* ---------------------------------------------------------------- weather */
+
+export const weatherPlace = (): WeatherPlace => state.house.weather ?? DEFAULT_WEATHER_PLACE
+const placeKey = (p: WeatherPlace) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`
+
+/** Gets the forecast from Open-Meteo, at most every 30 minutes unless forced. */
+export async function loadWeather(force = false) {
+  const p = weatherPlace()
+  const fresh = state.forecastAt && Date.now() - state.forecastAt.getTime() < 30 * 60000 && state.forecastFor === placeKey(p)
+  if (fresh && !force) return
+  try {
+    const r = await fetch(forecastUrl(p), { cache: 'no-store' })
+    const body = await r.text()
+    if (!r.ok && !body.includes('"error"')) throw new Error(`The weather service answered ${r.status}.`)
+    set({ forecast: parseForecast(body), forecastFor: placeKey(p), forecastAt: new Date(), weatherProblem: null })
+  } catch (e) {
+    const m = (e as Error).message
+    set({ weatherProblem: m.includes('fetch') || m.includes('NetworkError') ? "Couldn't reach the weather service." : m })
+  }
+}
+
+/** Towns or ZIP codes matching a search. */
+export async function searchPlaces(q: string): Promise<WeatherPlace[]> {
+  const r = await fetch(geocodeUrl(q)).catch(() => { throw new Error("Couldn't reach the weather service.") })
+  if (!r.ok) throw new Error(`The place search answered ${r.status}.`)
+  return parseGeocode(await r.text(), q)
+}
+
+export function setWeatherPlace(p: WeatherPlace) {
+  return act(`Weather is now for ${p.name}`, async () => {
+    await updateHouse(h => ({ ...h, weather: p }))
+    set({ forecast: null, forecastAt: null })
+    await loadWeather(true)
+  })
 }

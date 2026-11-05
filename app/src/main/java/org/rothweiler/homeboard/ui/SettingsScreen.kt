@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -193,6 +194,7 @@ fun SettingsScreen(vm: HomeViewModel, wide: Boolean, onWallModeChanged: () -> Un
     val tabs: @Composable () -> Unit = {
         Section("Tabs", tint = HB.settings) {
             listOf(
+                Triple(Screen.WEATHER, "weather", "7-day forecast, and a weather card on Today"),
                 Triple(Screen.TODO, "todo", ""), Triple(Screen.GROCERY, "shopping", ""),
                 Triple(Screen.MEALS, "meals", "Recipes come from the Cookbook app in Nextcloud"),
                 Triple(Screen.CHORES, "chores", "Chore charts with optional stars for kids"),
@@ -213,6 +215,10 @@ fun SettingsScreen(vm: HomeViewModel, wide: Boolean, onWallModeChanged: () -> Un
             Text("Today, Calendar and Settings are always shown. This is saved for the whole household.",
                 color = HB.faint, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }
+    }
+
+    val weather: @Composable () -> Unit = {
+        if (vm.tabVisible("weather")) WeatherSettings(vm)
     }
 
     val trash: @Composable () -> Unit = {
@@ -261,9 +267,9 @@ fun SettingsScreen(vm: HomeViewModel, wide: Boolean, onWallModeChanged: () -> Un
         ScreenTitle("Settings")
         if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { household(); tabs(); device() }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { trash(); calendars(); lists(); account() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { weather(); trash(); calendars(); lists(); account() }
         } else {
-            household(); tabs(); trash(); device(); calendars(); lists(); account()
+            household(); tabs(); weather(); trash(); device(); calendars(); lists(); account()
         }
     }
 
@@ -364,6 +370,58 @@ private fun FirstDayPicker(label: String, current: Int, onPick: (Int) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
         listOf(7 to "Sunday", 1 to "Monday").forEach { (d, l) ->
             ChipButton(l, on = current == d, color = HB.calendar) { onPick(d) }
+        }
+    }
+}
+
+/** Settings → Weather: the household's place (search by ZIP or town) and this device's Today card style. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeatherSettings(vm: HomeViewModel) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf<List<org.rothweiler.homeboard.core.WeatherPlace>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val place = vm.weatherPlace()
+    fun search() {
+        if (query.isBlank() || busy) return
+        busy = true; error = null; found = null
+        scope.launch {
+            try {
+                val r = vm.searchPlaces(query)
+                found = r
+                if (r.isEmpty()) error = "No places found. Try a ZIP code or \"Town, ST\"."
+            } catch (e: Exception) {
+                error = e.message ?: "Couldn't search."
+            } finally { busy = false }
+        }
+    }
+    Section("Weather", tint = HB.weather) {
+        val zip = place.query?.takeIf { it.matches(Regex("\\d{5}")) }?.let { " ($it)" } ?: ""
+        Text("Forecast for ${place.name}$zip", fontSize = 18.sp)
+        Text("Shared by the whole household." + if (vm.house.weather == null) " This is the starting place." else "", color = HB.muted, fontSize = 14.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            OutlinedTextField(query, { query = it }, label = { Text("ZIP code or town") }, singleLine = true, modifier = Modifier.weight(1f),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { search() }))
+            PlainButton(if (busy) "Searching…" else "Search") { search() }
+        }
+        error?.let { Text(it, color = HB.bad, modifier = Modifier.padding(top = 6.dp)) }
+        found?.forEach { p ->
+            Row(Modifier.fillMaxWidth().clickable { vm.setWeatherPlace(p); found = null; query = "" }.padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(p.name, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                Text("Use", color = HB.weather, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            }
+            Divider()
+        }
+        Text("Weather card on Today", fontSize = 18.sp, modifier = Modifier.padding(top = 12.dp))
+        Text("Saved on this device.", color = HB.muted, fontSize = 14.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            listOf("full" to "Full", "compact" to "Compact").forEach { (k, l) ->
+                ChipButton(l, on = vm.weatherCard == k, color = HB.weather) { vm.chooseWeatherCard(k) }
+            }
         }
     }
 }

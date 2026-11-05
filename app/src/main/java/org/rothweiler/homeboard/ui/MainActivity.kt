@@ -96,6 +96,7 @@ import java.time.LocalTime
 enum class Screen(val label: String, @androidx.annotation.DrawableRes val icon: Int, val tinted: Boolean = false) {
     TODAY("Today", org.rothweiler.homeboard.R.drawable.nav_today),
     CALENDAR("Calendar", org.rothweiler.homeboard.R.drawable.nav_calendar),
+    WEATHER("Weather", org.rothweiler.homeboard.R.drawable.nav_weather),
     TODO("To-Do", org.rothweiler.homeboard.R.drawable.nav_todo),
     GROCERY("Shopping", org.rothweiler.homeboard.R.drawable.nav_grocery),
     MEALS("Meals", org.rothweiler.homeboard.R.drawable.nav_meals),
@@ -107,7 +108,7 @@ enum class Screen(val label: String, @androidx.annotation.DrawableRes val icon: 
     /** Each section has its own color in the current light or dark palette. */
     val color: androidx.compose.ui.graphics.Color
         get() = when (this) {
-            TODAY -> HB.today; CALENDAR -> HB.calendar; TODO -> HB.todo
+            TODAY -> HB.today; CALENDAR -> HB.calendar; WEATHER -> HB.weather; TODO -> HB.todo
             GROCERY -> HB.grocery; MEALS -> HB.meal; CHORES -> HB.chore; BOARD -> HB.board; MEDS -> HB.meds; SETTINGS -> HB.settings
         }
 }
@@ -254,7 +255,7 @@ fun HomeBoardUi(vm: HomeViewModel, wall: Boolean, openRequest: MutableState<Stri
         val wide = maxWidth >= 840.dp
         val rail = maxWidth >= 600.dp
         // Tabs the household switched off are left out of the navigation.
-        val tabKey = mapOf(Screen.TODO to "todo", Screen.GROCERY to "shopping", Screen.MEALS to "meals", Screen.CHORES to "chores", Screen.BOARD to "board", Screen.MEDS to "meds")
+        val tabKey = mapOf(Screen.WEATHER to "weather", Screen.TODO to "todo", Screen.GROCERY to "shopping", Screen.MEALS to "meals", Screen.CHORES to "chores", Screen.BOARD to "board", Screen.MEDS to "meds")
         val shown = Screen.values().filter { s -> tabKey[s]?.let { vm.tabVisible(it) } ?: true }
         LaunchedEffect(shown) { if (screen !in shown) screen = Screen.TODAY }
         val bottomTabs = shown.filter { it != Screen.SETTINGS }
@@ -289,6 +290,7 @@ fun HomeBoardUi(vm: HomeViewModel, wall: Boolean, openRequest: MutableState<Stri
                         Screen.MEALS -> MealsScreen(vm, wide)
                         Screen.CHORES -> ChoresScreen(vm, wide)
                         Screen.BOARD -> BoardScreen(vm, wide)
+                        Screen.WEATHER -> WeatherScreen(vm, wide)
                         Screen.SETTINGS -> SettingsScreen(vm, wide, onWallModeChanged)
                     }
                     Spacer(Modifier.height(40.dp))

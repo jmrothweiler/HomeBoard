@@ -111,6 +111,8 @@ stores, medications, chores, trash days, tabs, boards) is shared through Nextclo
 - Sign-ins are kept in `/var/lib/homeboard-web/sessions.json` (readable only by the service). Browsers not used for
   180 days are signed out automatically.
 - Store icons are only fetched from public websites; addresses inside your home network are refused.
+- The weather forecast is loaded by the browser directly from Open-Meteo (`api.open-meteo.com`), which needs no account;
+  only the place's coordinates are sent.
 
 ## Development
 

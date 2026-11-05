@@ -9,6 +9,7 @@ import { AddEventDialog, EventDialog, EventRow } from './Calendar'
 import { TodoRow } from './Lists'
 import { RecipePhoto } from './Meals'
 import { BoardPreview } from './Board'
+import { TodayWeatherCard } from './Weather'
 import { ymd } from '../core/dates'
 
 export function TodayScreen({ go }: { go: (s: Screen) => void }) {
@@ -72,6 +73,7 @@ export function TodayScreen({ go }: { go: (s: Screen) => void }) {
 
   const right = (
     <div class="col">
+      {tabVisible('weather') && <TodayWeatherCard go={() => go('weather')} />}
       {doses.length > 0 && tabVisible('meds') && (
         <Section title="Medications" color={C.meds} action={<Link color={C.meds} onClick={() => go('meds')}>All</Link>}>
           {doses.map(d => <DoseRow key={d.med.id + d.slot} d={d} onTake={() => logDose(d, 'taken')} onUndo={() => logDose(d, null)} />)}

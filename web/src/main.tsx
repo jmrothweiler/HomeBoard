@@ -16,11 +16,13 @@ import { ChoresScreen } from './ui/Chores'
 import { BoardScreen } from './ui/Board'
 import { MedsScreen } from './ui/Meds'
 import { SettingsScreen } from './ui/Settings'
+import { WeatherScreen } from './ui/Weather'
 
 interface Tab { id: Screen; label: string; icon: string; color: string; tab?: string }
 const TABS: Tab[] = [
   { id: 'today', label: 'Today', icon: 'today', color: C.today },
   { id: 'calendar', label: 'Calendar', icon: 'calendar', color: C.calendar },
+  { id: 'weather', label: 'Weather', icon: 'weather', color: C.weather, tab: 'weather' },
   { id: 'todo', label: 'To-Do', icon: 'todo', color: C.todo, tab: 'todo' },
   { id: 'shopping', label: 'Shopping', icon: 'grocery', color: C.grocery, tab: 'shopping' },
   { id: 'meals', label: 'Meals', icon: 'meals', color: C.meal, tab: 'meals' },
@@ -191,6 +193,7 @@ function Body() {
     case 'meals': return <MealsScreen />
     case 'chores': return <ChoresScreen />
     case 'board': return <BoardScreen />
+    case 'weather': return <WeatherScreen />
     case 'meds': return <MedsScreen />
     case 'settings': return <SettingsScreen />
   }

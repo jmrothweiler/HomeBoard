@@ -8,7 +8,7 @@ import { clock } from '../core/dates'
 
 export const C = {
   today: 'var(--today)', calendar: 'var(--calendar)', todo: 'var(--todo)', grocery: 'var(--grocery)', meds: 'var(--meds)',
-  settings: 'var(--settings)', meal: 'var(--meal)', chore: 'var(--chore)', board: 'var(--board)',
+  settings: 'var(--settings)', meal: 'var(--meal)', chore: 'var(--chore)', board: 'var(--board)', weather: 'var(--weather)',
 }
 
 /** Colors offered for people, stores and other things. */

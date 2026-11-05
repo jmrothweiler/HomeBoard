@@ -1,11 +1,12 @@
 import { useState } from 'preact/hooks'
 import {
   changeFolder, chooseList, clearList, deleteMember, isCalendarVisible, listCal, listsShared, saveMember, saveTrash, setCalendarVisible,
-  setFirstDay, setPrefs, setTabVisible, signOut, tabVisible, thisWeeksRegularPickup, toggleDelay, useApp, chooseMealsCalendar, mealsCal,
+  setFirstDay, setPrefs, setTabVisible, signOut, weatherPlace, searchPlaces, setWeatherPlace, tabVisible, thisWeeksRegularPickup, toggleDelay, useApp, chooseMealsCalendar, mealsCal,
 } from '../app'
 import { addDays, clock, dayName, isoDow, monthShort, dayOfMonth, today, type LocalDate } from '../core/dates'
 import { hasEvents, hasTasks } from '../core/dav'
 import { binsOn, newId, nextPickup, type Member, type Pickup } from '../core/house'
+import type { WeatherPlace } from '../core/weather'
 import { Btn, C, Chip, ColorPicker, Confirm, Dialog, Dot, Icon, Link, Section, Seg, Switch, SWATCHES } from './common'
 
 function Toggle({ title, sub, on, onChange, color }: { title: string; sub?: string; on: boolean; onChange: (v: boolean) => void; color?: string }) {
@@ -104,7 +105,7 @@ export function SettingsScreen() {
           </Section>
 
           <Section title="Tabs" color={C.settings}>
-            {([['todo', 'To-Do', 'todo', ''], ['shopping', 'Shopping', 'grocery', ''], ['meals', 'Meals', 'meals', 'Recipes come from the Cookbook app in Nextcloud'],
+            {([['weather', 'Weather', 'weather', '7-day forecast, and a weather card on Today'], ['todo', 'To-Do', 'todo', ''], ['shopping', 'Shopping', 'grocery', ''], ['meals', 'Meals', 'meals', 'Recipes come from the Cookbook app in Nextcloud'],
               ['chores', 'Chores', 'chores', 'Chore charts with optional stars for kids'], ['board', 'Board', 'board', 'A family whiteboard for notes and drawings'],
               ['meds', 'Meds', 'meds', '']] as [string, string, string, string][]).map(([key, label, icon, sub]) => (
               <div key={key} class="setrow">
@@ -118,6 +119,7 @@ export function SettingsScreen() {
         </div>
 
         <div class="col">
+          {tabVisible('weather') && <WeatherSettings />}
           <Section title="Calendars to show" color={C.calendar}>
             {s.calendars.filter(hasEvents).map(c => (
               <div key={c.href} class="setrow">
@@ -241,5 +243,45 @@ function MemberDialog({ m, onClose }: { m: Member | null; onClose: () => void })
       </div>
       {confirm && m && <Confirm title={`Remove ${m.name}?`} text="Their medications stay, marked as unassigned." ok="Remove" onOk={() => { deleteMember(m); onClose() }} onClose={() => setConfirm(false)} />}
     </Dialog>
+  )
+}
+
+function WeatherSettings() {
+  const s = useApp()
+  const place = weatherPlace()
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [found, setFound] = useState<WeatherPlace[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const search = async () => {
+    if (!q.trim() || busy) return
+    setBusy(true); setErr(null); setFound(null)
+    try {
+      const r = await searchPlaces(q)
+      setFound(r)
+      if (!r.length) setErr('No places found. Try a ZIP code or "Town, ST".')
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <Section title="Weather" color={C.weather}>
+      <div class="setrow">
+        <div class="grow">Forecast for <b>{place.name}</b>{place.query && /^\d{5}$/.test(place.query) ? ` (${place.query})` : ''}
+          <small>Shared by the whole household.{!s.house.weather && ' This is the starting place.'}</small></div>
+      </div>
+      <div class="hrow">
+        <input class="field" placeholder="ZIP code or town" aria-label="ZIP code or town" value={q} onInput={e => setQ(e.currentTarget.value)} onKeyDown={e => e.key === 'Enter' && search()} />
+        <Btn onClick={search} disabled={busy || !q.trim()}>{busy ? 'Searching…' : 'Search'}</Btn>
+      </div>
+      {err && <div style={{ color: 'var(--bad)', padding: '.4rem 0' }}>{err}</div>}
+      {found && found.map(p => (
+        <div key={p.name + p.lat} class="row click" onClick={() => { setWeatherPlace(p); setFound(null); setQ('') }}>
+          <span class="grow">{p.name}</span><span style={{ color: 'var(--weather)', fontWeight: 600 }}>Use</span>
+        </div>
+      ))}
+      <div class="setrow">
+        <div class="grow">Weather card on Today<small>Saved in this browser.</small></div>
+        <Seg value={s.prefs.weatherCard} options={[['full', 'Full'], ['compact', 'Compact']]} onChange={v => setPrefs({ weatherCard: v })} />
+      </div>
+    </Section>
   )
 }

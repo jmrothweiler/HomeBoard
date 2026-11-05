@@ -21,7 +21,7 @@ object CoreChecks {
 
     fun runAll(): Int {
         count = 0
-        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons()
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather()
         return count
     }
 
@@ -476,6 +476,45 @@ END:VCALENDAR
         eq(DominantColor.of(blueOnTransparent), "#0071ce", "transparent background ignored")
         eq(House.fromJson(House(stores = listOf(Store("a", "Aldi", "#ff7a3d", "aldi.us", "store-icons/a-1.png"))).toJson()).stores[0].icon,
             "store-icons/a-1.png", "store icon round trip")
+    }
+
+    /** Sample Open-Meteo replies, shared with the web app's tests. */
+    private fun fixture(name: String): String =
+        listOf("web/test/fixtures/$name", "../web/test/fixtures/$name").map { java.io.File(it) }.first { it.exists() }.readText()
+
+    fun weather() {
+        val f = Weather.parseForecast(fixture("forecast.json"))
+        eq(f.now.temp, 54, "current temperature rounded")
+        eq(f.now.feels, 52, "feels like")
+        eq(f.now.sky, Sky.PARTLY, "current sky")
+        eq(f.now.day, true, "daytime")
+        eq(f.days.size, 7, "seven days")
+        eq(f.days[1].sky, Sky.RAIN, "tomorrow rain")
+        eq(f.days[1].high to f.days[1].low, 52 to 44, "tomorrow high/low")
+        eq(f.days[0].sunset, java.time.LocalDateTime.of(2026, 11, 5, 16, 48), "sunset")
+        val next = f.nextHours(java.time.LocalDateTime.of(2026, 11, 5, 10, 30))
+        eq(next.size, 12, "twelve hours")
+        eq(next.first().time.hour, 10, "starts with the current hour")
+        eq(next.last().time, java.time.LocalDateTime.of(2026, 11, 5, 21, 0), "ends 11 hours later")
+        val today = java.time.LocalDate.of(2026, 11, 5)
+        eq(f.heads(today), "🌧️ Rain tomorrow (80%) · 52° / 44°", "heads-up line")
+        eq(f.heads(today.plusDays(2)), null, "nothing notable Sat-Mon")
+        eq(f.heads(today.plusDays(3)), "⛈️ Storms Tuesday (60%) · 64° / 50°", "storm by weekday name")
+        eq(Sky.of(0).icon(false), "clear_night", "moon at night")
+        eq(Sky.of(0).labelFor(true), "Sunny", "clear day is sunny")
+        eq(Sky.of(86), Sky.SNOW_SHOWERS, "snow showers code")
+        val places = Weather.parseGeocode(fixture("geocode.json"), " 65806 ")
+        eq(places.map { it.name }, listOf("Springfield, MO", "Springfield, IL", "Toronto, Ontario, Canada"), "place names")
+        eq(places[0].query, "65806", "query kept")
+        check(Weather.geocodeUrl("65806").endsWith("&countryCode=US"), "ZIP searches the US")
+        check(!Weather.geocodeUrl("Paris").contains("countryCode"), "town searches everywhere")
+        check(Weather.forecastUrl(DEFAULT_WEATHER_PLACE).contains("latitude=37.2153&longitude=-93.2982"), "forecast URL uses a dot decimal")
+        check(Weather.geocodeUrl("St. Louis, MO").contains("name=St.+Louis%2C+MO"), "query encoded")
+        val h = House(weather = WeatherPlace("Springfield, MO", 37.22, -93.3, "65806"))
+        eq(House.fromJson(h.toJson()).weather, h.weather, "weather place round trip")
+        eq(House.fromJson("{}").weather, null, "no place yet")
+        eq(House.fromJson("{\"weather\": {\"lat\": 200, \"lon\": 1}}").weather, null, "bad coordinates ignored")
+        check(runCatching { Weather.parseForecast("{\"error\": true, \"reason\": \"Latitude out of range\"}") }.exceptionOrNull()?.message == "Latitude out of range", "service error message")
     }
 
     fun fileUrls() {

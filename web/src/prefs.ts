@@ -18,12 +18,13 @@ export interface Prefs {
   displaySize: 'large' | 'medium' | 'small'
   theme: 'system' | 'light' | 'dark'
   deviceName: string
+  weatherCard: 'full' | 'compact'    // which weather card the Today screen shows
 }
 
 const DEFAULTS: Prefs = {
   visibleCalendars: null, todoList: null, groceryList: null, mealsCalendar: null, houseFolder: 'HomeBoard',
   remindMembers: [], notify: false, wallMode: false, nightDim: true, nightStart: '22:00', nightEnd: '06:30',
-  calendarWeek: false, monthFirstDay: 7, weekFirstDay: 7, displaySize: 'medium', theme: 'system', deviceName: 'Web browser',
+  calendarWeek: false, monthFirstDay: 7, weekFirstDay: 7, displaySize: 'medium', theme: 'system', deviceName: 'Web browser', weatherCard: 'full',
 }
 
 const KEY = 'homeboard.prefs'
