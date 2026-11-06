@@ -141,3 +141,11 @@ Keep a copy of that password somewhere safe — without it, future versions can'
 
 To build locally, open the project in Android Studio and press Run. `scripts/check-core.sh` runs the
 non-Android tests (iCalendar, CalDAV parsing, the shared house file and dose logic) with only a JDK.
+
+## Icon
+
+The Android app uses the round icon (its adaptive icon, drawn in `app/src/main/res/drawable/ic_launcher_*.xml`).
+`branding/` has every version as SVG and 512/1024 px PNG: **round**, **square** (rounded corners, for install icons
+and anything else that wants a square) and **icon** (no background, as on browser tabs). They and the web app's
+icons are drawn by `python3 scripts/app_icons.py`.
+
