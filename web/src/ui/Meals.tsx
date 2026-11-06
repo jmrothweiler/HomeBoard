@@ -255,7 +255,7 @@ function RecipeDetail({ id, onBack, onPlan }: { id: string; onBack: () => void; 
       </div>
       {problem && <p style={{ color: 'var(--bad)' }}>{problem}</p>}
       {!r ? !problem && <Empty>Loading…</Empty> : (
-        <div class="grid2" style={{ gridTemplateColumns: '1fr 1fr' }}>
+        <div class="grid2" style={{ '--cols': '1fr 1fr' }}>
           <Section title="Ingredients" color={C.grocery} action={r.servings && <span style={{ color: 'var(--muted)' }}>Serves {r.servings}</span>}>
             {!parsed.length ? <Empty>This recipe has no ingredient list.</Empty> : <IngredientPicker items={parsed} />}
           </Section>

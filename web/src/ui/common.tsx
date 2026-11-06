@@ -87,7 +87,7 @@ export function DoseRow({ d, onTake, onUndo, actions = true }: { d: Dose; onTake
   const m = memberById(state.house, d.med.memberId)
   const canTake = ['due', 'missed', 'snoozed', 'upcoming'].includes(d.status)
   return (
-    <div class="row">
+    <div class="row dose">
       <span style={{ width: '5.3rem', fontWeight: 700, flex: 'none' }}>{slot(d.slot)}</span>
       <div class="grow">
         <div class="t ellipsis">{d.med.name}</div>

@@ -72,7 +72,7 @@ export function CalendarScreen() {
       </div>
       {week ? <WeekGrid ws={ws} events={visible(s.weekEvents)} onOpen={setOpen} onAdd={setAdding} />
         : (
-          <div class="grid2" style={{ gridTemplateColumns: 'minmax(0, 2.2fr) minmax(16rem, 1fr)' }}>
+          <div class="grid2" style={{ '--cols': 'minmax(0, 2.2fr) minmax(16rem, 1fr)' }}>
             <MonthGrid month={month} events={visible(s.monthEvents)} selected={selected} onSelect={d => { setSelected(d); if (firstOfMonth(d) !== month) showMonth(d) }} />
             <DayPanel day={selected} events={visible(s.monthEvents).filter(e => overlaps(e, selected))} onOpen={setOpen} onAdd={() => setAdding(selected)} />
           </div>

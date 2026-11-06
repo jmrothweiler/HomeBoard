@@ -46,7 +46,7 @@ export function SettingsScreen() {
   return (
     <>
       <div class="page-head"><h1>Settings</h1></div>
-      <div class="grid2" style={{ gridTemplateColumns: '1fr 1fr' }}>
+      <div class="grid2" style={{ '--cols': '1fr 1fr' }}>
         <div class="col">
           <Section title="Household" color={C.meds} action={<Link onClick={() => setMember('new')}>+ Person</Link>}>
             {!s.house.members.length && <div class="empty">Add the people in your home. Tasks, medications and chores can be assigned to them.</div>}

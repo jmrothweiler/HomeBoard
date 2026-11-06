@@ -88,9 +88,10 @@ a { color: var(--accent); }
 }
 
 /* ---------------------------------------------------------------- cards */
-.grid2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 1rem; align-items: start; }
+.grid2 { display: grid; grid-template-columns: var(--cols, 1.2fr 1fr); gap: 1rem; align-items: start; }
 .col { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
-@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+/* Narrow screens: every two-column page becomes one column. */
+@media (max-width: 900px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
 
 .sec { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
 .sec > .stripe { height: 6px; background: var(--c); }
@@ -346,3 +347,19 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 .doserow { border: 1px solid var(--line); border-radius: 14px; padding: .7rem .8rem; display: flex; flex-direction: column; gap: .55rem; }
 .doserow > .top { display: flex; gap: .5rem; align-items: center; }
 .doserow > .top > .field { flex: 1; }
+
+/* Phones: settings rows put their control under the label when there isn't room beside it. */
+@media (max-width: 640px) {
+  .setrow { flex-wrap: wrap; row-gap: .5rem; }
+  .setrow > .grow { min-width: 11rem; }
+  .setrow > .seg, .setrow > select, .setrow > .select { max-width: 100%; }
+  .seg { flex-wrap: wrap; }
+  /* Scheduled dose rows: name next to the time, status and button on a line of their own. */
+  .row.dose { flex-wrap: wrap; row-gap: .35rem; }
+  .row.dose > .grow { flex: 1 1 calc(100% - 7rem); }
+  .row.dose > .pill { margin-left: auto; }
+  /* Trash banner: bins and text on one line, the button full width underneath. */
+  .trash { flex-wrap: wrap; }
+  .trash > .grow { flex: 1 1 10rem; }
+  .trash > .btn { flex: 1 1 100%; }
+}
