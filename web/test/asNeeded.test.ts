@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canGive, doseFor, limitsText, personFor, prnMedsIn, prnMedsOut, prnStatus, prnWarning, waitText, type PrnDose, type PrnMed } from '../src/core/asNeeded'
+import { canGive, doseFor, dosesFor, limitsText, personFor, prnMedsIn, prnMedsOut, prnStatus, prnWarning, waitText, type PrnDose, type PrnMed } from '../src/core/asNeeded'
 import { emptyHouse, houseFromJson, houseToJson, withPrnDose } from '../src/core/house'
 
 // Same cases as the Android app's checks.
@@ -19,6 +19,10 @@ describe('as-needed medicines', () => {
     expect(doseFor(tylenol, 'jon')).toBe(null)
     expect([canGive(tylenol, 'jon'), canGive(tylenol, 'leo'), canGive(ibu, 'jon')]).toEqual([false, true, true])
     expect(doseFor(zyr, null)?.amount).toBe('5 mg')
+    const motrin: PrnMed = { ...zyr, id: 'mo', doses: [{ amount: '5 mL', memberIds: ['leo', 'ava'] }, { amount: '7.5 mL', memberIds: ['ava'] }] }
+    expect(dosesFor(motrin, 'ava').map(x => x.amount)).toEqual(['5 mL', '7.5 mL'])
+    expect(doseFor(motrin, 'ava')).toBe(null)
+    expect(doseFor(motrin, 'leo')?.amount).toBe('5 mL')
     expect(prnMedsIn([{ id: 'o', name: 'Old', amount: '1 tab', memberId: 'leo' }])[0].doses).toEqual([{ amount: '1 tab', memberIds: ['leo'] }])
     expect(prnMedsOut([zyr])[0].memberId).toBe('ava')
   })

@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { deletePrnDose, deletePrnMed, savePrnDose, savePrnMed, state, useApp } from '../app'
 import { addDays, clock, dayShort, stamp, ymd } from '../core/dates'
-import { canGive, doseFor, limitsText, matches, onlyPerson, peopleOf, prnStatus, prnWarning, type PrnAmount, type PrnDose, type PrnMed, type PrnStatus } from '../core/asNeeded'
+import { canGive, doseFor, dosesFor, limitsText, matches, onlyPerson, peopleOf, prnStatus, prnWarning, type PrnAmount, type PrnDose, type PrnMed, type PrnStatus } from '../core/asNeeded'
 import { memberById, newId } from '../core/house'
 import { Btn, C, Chip, Confirm, Dialog, Dot, Empty, Link, MemberTag, Section, Switch } from './common'
 
@@ -60,19 +60,21 @@ export function PrnCard({ onGive, onEditMed }: { onGive: (m: PrnMed | null) => v
       {!meds.length && <Empty>No as-needed medicines yet. Add the ones you keep at home, like a fever reducer, so giving a dose is two taps.</Empty>}
       {meds.map(m => {
         const lim = limitsText(m)
-        const people = m.doses.flatMap(d => d.memberIds.map(id => [id, d] as const)).sort((a, b) => order(a[0]) - order(b[0]))
+        // One line per person; someone in more than one dose shows them all ("5 mL or 7.5 mL").
         const specific = peopleOf(m)
+        const people = [...specific].sort((a, b) => order(a) - order(b))
+        const anyoneDoses = m.doses.filter(d => !d.memberIds.length)
         return (
           <div key={m.id} class="row">
             <div class="grow" style={{ cursor: 'pointer' }} onClick={() => onEditMed(m)}>
               <div class="t">{m.name}</div>
               {lim && <div class="s">{lim}</div>}
-              {people.map(([id, d]) => <PersonLine key={id} m={m} who={id} amount={d.amount} anyone={false} />)}
-              {m.doses.filter(d => !d.memberIds.length).map((d, i) => {
+              {people.map(id => <PersonLine key={id} m={m} who={id} amount={amounts(m.doses.filter(d => d.memberIds.includes(id)))} anyone={false} />)}
+              {anyoneDoses.length > 0 && (() => {
                 let best: PrnDose | null = null
                 for (const x of s.house.prnLog) if (matches(x, m) && !specific.includes(x.memberId ?? '') && (!best || x.at > best.at)) best = x
-                return <PersonLine key={'any' + i} m={m} who={best?.memberId ?? null} amount={d.amount} anyone />
-              })}
+                return <PersonLine m={m} who={best?.memberId ?? null} amount={amounts(anyoneDoses)} anyone />
+              })()}
             </div>
             <Btn sm color={C.meds} class="give" onClick={() => onGive(m)}>+ Give</Btn>
           </div>
@@ -82,6 +84,8 @@ export function PrnCard({ onGive, onEditMed }: { onGive: (m: PrnMed | null) => v
     </Section>
   )
 }
+
+const amounts = (l: PrnAmount[]) => l.map(d => d.amount).filter(Boolean).join(' or ') || null
 
 /** "● Leo   5 mL · had it 11:40 AM   NEXT OK 3:40 PM" */
 function PersonLine({ m, who, amount, anyone }: { m: PrnMed; who: string | null; amount: string | null; anyone: boolean }) {
@@ -194,7 +198,7 @@ export function GiveDoseDialog({ med, dose, onClose }: { med: PrnMed | null; dos
             {amounts.map((d, i) => {
               const on = !otherAmount && amount === d.amount
               const forWho = d.memberIds.length ? d.memberIds.map(id => memberById(s.house, id)?.name).filter(Boolean).join(', ') : 'anyone'
-              return <Chip key={i} color={C.meds} on={on} disabled={!on && who != null && d.memberIds.length > 0 && !d.memberIds.includes(who)}
+              return <Chip key={i} color={C.meds} on={on} disabled={!on && !dosesFor(chosen!, who).includes(d)}
                 onClick={() => { setAmount(d.amount ?? ''); setOtherAmount(false); if (!who && d.memberIds.length === 1) setWho(d.memberIds[0]) }}>
                 {d.amount} <small>· {forWho}</small></Chip>
             })}
@@ -260,8 +264,7 @@ export function PrnMedDialog({ med, onClose }: { med: PrnMed | null; onClose: ()
             {s.house.members.length > 0 && <div class="chips">
               {s.house.members.map(m => {
                 const on = d.memberIds.includes(m.id)
-                const elsewhere = doses.some((x, j) => j !== i && x.memberIds.includes(m.id))
-                return <Chip key={m.id} color={m.color} on={on} disabled={!on && elsewhere}
+                return <Chip key={m.id} color={m.color} on={on}
                   onClick={() => setDose(i, { ...d, memberIds: on ? d.memberIds.filter(x => x !== m.id) : [...d.memberIds, m.id] })}>{m.name}</Chip>
               })}
             </div>}

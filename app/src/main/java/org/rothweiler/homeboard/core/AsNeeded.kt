@@ -55,13 +55,19 @@ object AsNeeded {
     /** Doses of this medicine: by id, or one-off doses with the same name. */
     fun matches(d: PrnDose, m: PrnMed) = d.medId == m.id || (d.medId == null && d.name.equals(m.name, ignoreCase = true))
 
-    /** The dose [memberId] gets: the one naming them, else one for anyone. With nobody chosen, the only dose. */
-    fun doseFor(m: PrnMed, memberId: String?): PrnAmount? =
-        if (memberId == null) m.doses.singleOrNull() ?: m.doses.firstOrNull { it.memberIds.isEmpty() }
-        else m.doses.firstOrNull { memberId in it.memberIds } ?: m.doses.firstOrNull { it.memberIds.isEmpty() }
+    /**
+     * The doses [memberId] can have: the ones naming them, else the ones for anyone. A person can be in more than
+     * one dose (e.g. 5 mL or 7.5 mL). With nobody chosen, every dose.
+     */
+    fun dosesFor(m: PrnMed, memberId: String?): List<PrnAmount> =
+        if (memberId == null) m.doses
+        else m.doses.filter { memberId in it.memberIds }.ifEmpty { m.doses.filter { it.memberIds.isEmpty() } }
+
+    /** The dose to fill in for [memberId]: only when exactly one fits. */
+    fun doseFor(m: PrnMed, memberId: String?): PrnAmount? = dosesFor(m, memberId).singleOrNull()
 
     /** Whether [memberId] can be given [m] (nobody chosen yet counts as yes). */
-    fun canGive(m: PrnMed, memberId: String?) = memberId == null || m.doses.isEmpty() || doseFor(m, memberId) != null
+    fun canGive(m: PrnMed, memberId: String?) = memberId == null || m.doses.isEmpty() || dosesFor(m, memberId).isNotEmpty()
 
     /** Whoever had a medicine most recently (for a dose that's for anyone). */
     fun personFor(m: PrnMed, log: List<PrnDose>): String? =

@@ -20,15 +20,24 @@ export const peopleOf = (m: PrnMed) => [...new Set(m.doses.flatMap(d => d.member
 /** True when one of the doses is for anyone. */
 export const forAnyone = (m: PrnMed) => !m.doses.length || m.doses.some(d => !d.memberIds.length)
 
-/** The dose memberId gets: the one naming them, else one for anyone. With nobody chosen, the only dose. */
+/**
+ * The doses memberId can have: the ones naming them, else the ones for anyone. A person can be in more than
+ * one dose (e.g. 5 mL or 7.5 mL). With nobody chosen, every dose.
+ */
+export function dosesFor(m: PrnMed, memberId: string | null): PrnAmount[] {
+  if (memberId == null) return m.doses
+  const mine = m.doses.filter(d => d.memberIds.includes(memberId))
+  return mine.length ? mine : m.doses.filter(d => !d.memberIds.length)
+}
+
+/** The dose to fill in for memberId: only when exactly one fits. */
 export function doseFor(m: PrnMed, memberId: string | null): PrnAmount | null {
-  const anyone = m.doses.find(d => !d.memberIds.length) ?? null
-  if (memberId == null) return m.doses.length === 1 ? m.doses[0] : anyone
-  return m.doses.find(d => d.memberIds.includes(memberId)) ?? anyone
+  const l = dosesFor(m, memberId)
+  return l.length === 1 ? l[0] : null
 }
 
 /** Whether memberId can be given m (nobody chosen yet counts as yes). */
-export const canGive = (m: PrnMed, memberId: string | null) => memberId == null || !m.doses.length || doseFor(m, memberId) != null
+export const canGive = (m: PrnMed, memberId: string | null) => memberId == null || !m.doses.length || dosesFor(m, memberId).length > 0
 
 /** The one person a medicine is for, if it's for exactly one person. */
 export const onlyPerson = (m: PrnMed) => { const p = peopleOf(m); return p.length === 1 && !forAnyone(m) ? p[0] : null }

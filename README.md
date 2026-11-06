@@ -38,7 +38,7 @@ Nothing is stored only on a device, so a phone can be lost or replaced without l
 3. **Settings → Household** → add each person and pick a color.
 4. **Meds** tab → add medications with their times and days. Under **As needed**, add the medicines you give
    only when someone needs them (a fever reducer, allergy medicine). Each medicine can have several doses, each
-   with its amount and the people who get it (e.g. 5 mL for Leo, 7.5 mL for Ava), plus the wait between doses
+   with its amount and the people who get it (e.g. 5 mL for Leo, 7.5 mL for Ava; a person can be in more than one), plus the wait between doses
    and the most doses in 24 hours from the label if you like.
 
 ## Sharing with the rest of the family
@@ -96,8 +96,8 @@ Tip: the wall tablet can use a separate "family" Nextcloud account that everythi
 
 Tap **+ Give** on the Meds tab or the Today screen to record a dose: who, which medicine (or **Other…** for a
 one-off), the time and a note such as a temperature. Pick the medicine first and only the people it's set up
-for stay lit; pick the person first and only their medicines stay lit. Their dose is filled in for you
-(**Other amount…** for anything different). Tap a chosen chip again to clear it. If the medicine has a wait or a daily limit,
+for stay lit; pick the person first and only their medicines stay lit. Their dose is filled in for you when they
+have just one; someone set up for more than one dose picks it (**Other amount…** for anything different). Tap a chosen chip again to clear it. If the medicine has a wait or a daily limit,
 the Meds tab shows **OK now** or **Next OK 1:40 PM** for each one, and the dose dialog warns when a dose
 would be too soon. There are no alerts for these. The log keeps the last 60 days; tap a dose to fix or delete it.
 HomeBoard only checks against the limits you enter, so copy them from the package label.

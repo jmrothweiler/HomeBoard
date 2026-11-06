@@ -111,11 +111,14 @@ fun PrnCard(vm: HomeViewModel, onGive: (PrnMed?) -> Unit, onEditMed: (PrnMed?) -
                     Text(m.name, fontSize = 19.sp)
                     AsNeeded.limitsText(m)?.let { Text(it, color = HB.muted, fontSize = 15.sp) }
                     val order = h.members.map { it.id }
-                    m.doses.flatMap { d -> d.memberIds.map { it to d } }.sortedBy { order.indexOf(it.first).let { x -> if (x < 0) 99 else x } }
-                        .forEach { (id, d) -> PrnPersonLine(vm, m, id, d, anyone = false) }
-                    m.doses.filter { it.memberIds.isEmpty() }.forEach { d ->
+                    // One line per person; someone in more than one dose shows them all ("5 mL or 7.5 mL").
+                    m.people.sortedBy { id -> order.indexOf(id).let { x -> if (x < 0) 99 else x } }.forEach { id ->
+                        PrnPersonLine(vm, m, id, amounts(m.doses.filter { id in it.memberIds }), anyone = false)
+                    }
+                    val anyone = m.doses.filter { it.memberIds.isEmpty() }
+                    if (anyone.isNotEmpty()) {
                         val who = h.prnLog.filter { AsNeeded.matches(it, m) && it.memberId !in m.people }.maxByOrNull { it.at }?.memberId
-                        PrnPersonLine(vm, m, who, d, anyone = true)
+                        PrnPersonLine(vm, m, who, amounts(anyone), anyone = true)
                     }
                 }
                 PlainButton("+ Give", color = HB.meds) { onGive(m) }
@@ -125,10 +128,12 @@ fun PrnCard(vm: HomeViewModel, onGive: (PrnMed?) -> Unit, onEditMed: (PrnMed?) -
     }
 }
 
+private fun amounts(l: List<PrnAmount>) = l.mapNotNull { it.amount }.joinToString(" or ").ifEmpty { null }
+
 /** "● Leo   5 mL · had it 11:40 AM   NEXT OK 3:40 PM" */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PrnPersonLine(vm: HomeViewModel, m: PrnMed, who: String?, d: PrnAmount, anyone: Boolean) {
+private fun PrnPersonLine(vm: HomeViewModel, m: PrnMed, who: String?, amount: String?, anyone: Boolean) {
     val now = vm.now
     val member = vm.house.member(who)
     val st = AsNeeded.status(m, who, vm.house.prnLog, now)
@@ -137,7 +142,7 @@ private fun PrnPersonLine(vm: HomeViewModel, m: PrnMed, who: String?, d: PrnAmou
         Row(Modifier.width(96.dp).align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
             if (anyone) Text("Anyone", color = HB.faint, fontSize = 15.sp) else MemberTag(member)
         }
-        Text(listOfNotNull(d.amount, last).joinToString(" · "), color = HB.muted, fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically))
+        Text(listOfNotNull(amount, last).joinToString(" · "), color = HB.muted, fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterVertically))
         if (st.last != null || (m.maxPerDay ?: 0) > 0 && st.in24h > 0) PrnPill(st, now)
     }
 }
@@ -230,7 +235,7 @@ fun GiveDoseDialog(vm: HomeViewModel, med: PrnMed?, dose: PrnDose?, onClose: () 
                             val forWho = if (d.memberIds.isEmpty()) "anyone" else d.memberIds.mapNotNull { h.member(it)?.name }.joinToString(", ")
                             val on = !otherAmount && amount == d.amount
                             ChipButton("${d.amount} · $forWho", on = on, color = HB.meds,
-                                enabled = on || who == null || d.memberIds.isEmpty() || who in d.memberIds) {
+                                enabled = on || d in AsNeeded.dosesFor(chosen, who)) {
                                 amount = d.amount ?: ""
                                 otherAmount = false
                                 if (who == null && d.memberIds.size == 1) who = d.memberIds[0]
@@ -308,8 +313,7 @@ fun PrnMedDialog(vm: HomeViewModel, med: PrnMed?, onClose: () -> Unit) {
                         if (vm.house.members.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             vm.house.members.forEach { m ->
                                 val on = m.id in d.memberIds
-                                val elsewhere = doses.filterIndexed { j, _ -> j != i }.any { m.id in it.memberIds }
-                                ChipButton(m.name, on = on, color = hexColor(m.color), enabled = on || !elsewhere) {
+                                ChipButton(m.name, on = on, color = hexColor(m.color)) {
                                     setDose(i, d.copy(memberIds = if (on) d.memberIds - m.id else d.memberIds + m.id))
                                 }
                             }

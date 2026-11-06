@@ -330,7 +330,7 @@ export function demo(fake, today = new Date()) {
     boards: [{ id: 'family', name: 'Family board' }, { id: 'b2', name: 'Weekend plans' }],
     prnMeds: [
       { id: 'p1', name: "Children's Tylenol", doses: [{ amount: '5 mL', memberIds: ['leo'] }, { amount: '7.5 mL', memberIds: ['ava'] }], waitMinutes: 240, maxPerDay: 5, active: true },
-      { id: 'p2', name: "Children's Motrin", doses: [{ amount: '5 mL', memberIds: ['leo'] }, { amount: '7.5 mL', memberIds: ['ava'] }], waitMinutes: 360, maxPerDay: 4, active: true },
+      { id: 'p2', name: "Children's Motrin", doses: [{ amount: '5 mL', memberIds: ['leo', 'ava'] }, { amount: '7.5 mL', memberIds: ['ava'] }], waitMinutes: 360, maxPerDay: 4, active: true },
       { id: 'p3', name: 'Ibuprofen', doses: [{ amount: '400 mg', memberIds: ['jon', 'sara'] }], waitMinutes: 360, maxPerDay: null, active: true },
       { id: 'p4', name: 'Zyrtec', amount: '5 mg', memberId: 'ava', waitMinutes: 1440, maxPerDay: null, active: true },
     ],
