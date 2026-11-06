@@ -16,6 +16,8 @@ export interface Prefs {
   monthFirstDay: number                // 7 = Sunday, 1 = Monday
   weekFirstDay: number
   displaySize: 'large' | 'medium' | 'small'
+  /** 2 = current sizes. Before, sizes were a step bigger: that Medium is now Large, that Small is now Medium. */
+  sizeV?: number
   theme: 'system' | 'light' | 'dark'
   deviceName: string
   weatherCard: 'full' | 'compact'    // which weather card the Today screen shows
@@ -24,7 +26,7 @@ export interface Prefs {
 const DEFAULTS: Prefs = {
   visibleCalendars: null, todoList: null, groceryList: null, mealsCalendar: null, houseFolder: 'HomeBoard',
   remindMembers: [], notify: false, wallMode: false, nightDim: true, nightStart: '22:00', nightEnd: '06:30',
-  calendarWeek: false, monthFirstDay: 7, weekFirstDay: 7, displaySize: 'medium', theme: 'system', deviceName: 'Web browser', weatherCard: 'full',
+  calendarWeek: false, monthFirstDay: 7, weekFirstDay: 7, displaySize: 'large', sizeV: 2, theme: 'system', deviceName: 'Web browser', weatherCard: 'full',
 }
 
 const KEY = 'homeboard.prefs'
@@ -32,7 +34,13 @@ const KEY = 'homeboard.prefs'
 export function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(KEY)
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) }
+    if (raw) {
+      const saved = JSON.parse(raw)
+      const p = { ...DEFAULTS, ...saved } as Prefs
+      // Saved before the sizes moved down a step: keep the same look.
+      if (saved.sizeV !== 2) p.displaySize = saved.displaySize === 'small' ? 'medium' : 'large'
+      return { ...p, sizeV: 2 }
+    }
   } catch { /* private window or blocked storage */ }
   return { ...DEFAULTS }
 }

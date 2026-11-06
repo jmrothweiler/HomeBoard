@@ -22,9 +22,9 @@
   --shadow: none;
   --scrim: rgba(0, 0, 0, .55);
 }
-:root[data-size="large"] { --fs: 18px; }
-:root[data-size="medium"] { --fs: 16px; }
-:root[data-size="small"] { --fs: 14px; }
+:root[data-size="large"] { --fs: 16px; }
+:root[data-size="medium"] { --fs: 14px; }
+:root[data-size="small"] { --fs: 12px; }
 
 * { box-sizing: border-box; }
 html { font-size: var(--fs); }

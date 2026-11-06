@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             HomeBoardTheme {
                 // Display size: shrink everything (spacing, text, icons) together by scaling the screen density.
-                val scale = when (vm.displaySize) { "small" -> 0.78f; "medium" -> 0.89f; else -> 1f }
+                val scale = when (vm.displaySize) { "small" -> 0.67f; "medium" -> 0.78f; else -> 0.89f }
                 val base = androidx.compose.ui.platform.LocalDensity.current
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density * scale, base.fontScale)

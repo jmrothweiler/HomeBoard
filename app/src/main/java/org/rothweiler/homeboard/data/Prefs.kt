@@ -36,8 +36,13 @@ class Prefs(ctx: Context) {
     var monthFirstDay: Int get() = sp.getInt("monthFirstDay", 7); set(v) = sp.edit().putInt("monthFirstDay", v).apply()
     var weekFirstDay: Int get() = sp.getInt("weekFirstDay", 7); set(v) = sp.edit().putInt("weekFirstDay", v).apply()
 
-    /** Display size on this device: "large" (default), "medium" or "small". */
-    var displaySize: String get() = str("displaySize") ?: "large"; set(v) = put("displaySize", v)
+    /**
+     * Display size on this device: "large" (default), "medium" or "small". Up to 1.0.20 the sizes were a step bigger
+     * and saved as "displaySize": that Medium is now Large, that Small is now Medium, and that Large is gone.
+     */
+    var displaySize: String
+        get() = str("uiSize") ?: when (str("displaySize")) { "small" -> "medium"; else -> "large" }
+        set(v) = put("uiSize", v)
 
     /** Nextcloud calendar that holds the dinner plan. */
     var mealsCalendar: String? get() = str("mealsCalendar"); set(v) = put("mealsCalendar", v)
