@@ -135,16 +135,8 @@ export function SettingsScreen() {
                 </div>
                 {colorFor === c.href && (
                   <div class="palette">
-                    {CAL_COLORS.map(col => (
-                      <button key={col} class={c.color === col ? 'sw on' : 'sw'} style={{ background: col }} aria-label={col} aria-pressed={c.color === col}
-                        onClick={() => { setColorFor(null); if (c.color !== col) setCalendarColor(c, col) }}>
-                        {c.color === col && <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>}
-                      </button>
-                    ))}
-                    <label class="sw custom" title="Other colour">
-                      <input type="color" aria-label="Other colour" value={c.color ?? '#0082c9'}
-                        onChange={e => { const v = e.currentTarget.value.toLowerCase(); setColorFor(null); if (v !== c.color) setCalendarColor(c, v) }} />
-                    </label>
+                    <ColorPicker value={c.color ?? CAL_COLORS[0]} options={CAL_COLORS} commit
+                      onChange={col => { const v = col.toLowerCase(); setColorFor(null); if (v !== c.color) setCalendarColor(c, v) }} />
                   </div>
                 )}
               </div>

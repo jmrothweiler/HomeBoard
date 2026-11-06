@@ -146,14 +146,18 @@ export function Prompt(p: { title: string; label: string; initial?: string; ok: 
 }
 
 /** Preset swatches plus a "custom color" swatch. */
-export function ColorPicker({ value, onChange, options = SWATCHES, round = true }: { value: string; onChange: (c: string) => void; options?: string[]; round?: boolean }) {
+/**
+ * Swatches plus a custom-colour circle. With `commit`, a custom colour is reported once it's chosen rather than
+ * continuously while dragging (for colours that are saved straight away).
+ */
+export function ColorPicker({ value, onChange, options = SWATCHES, round = true, commit = false }: { value: string; onChange: (c: string) => void; options?: string[]; round?: boolean; commit?: boolean }) {
   const custom = !options.some(o => o.toLowerCase() === value.toLowerCase())
   const r = round ? '50%' : '8px'
   return (
     <div class="swatches">
       {options.map(c => <button key={c} class={c.toLowerCase() === value.toLowerCase() ? 'swatch on' : 'swatch'} style={{ background: c, borderRadius: r }} onClick={() => onChange(c)} aria-label={c} />)}
       <label class={custom ? 'swatch custom on' : 'swatch custom'} style={{ borderRadius: r, ...(custom ? { background: value } : {}) }} title="Custom color">
-        <input type="color" value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#888888'} onInput={e => onChange(e.currentTarget.value)} aria-label="Custom color" />
+        <input type="color" value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#888888'} {...(commit ? { onChange: (e: Event) => onChange((e.currentTarget as HTMLInputElement).value) } : { onInput: (e: Event) => onChange((e.currentTarget as HTMLInputElement).value) })} aria-label="Custom color" />
       </label>
     </div>
   )
