@@ -480,9 +480,7 @@ fun StoreIcon(vm: HomeViewModel, st: StoreT, size: Int, dotColor: androidx.compo
     if (image == null) {
         Dot(dotColor ?: hexColor(st.color), maxOf(10, size / 2))
     } else {
-        Box(Modifier.size(size.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.White)
-            .border(1.5.dp, hexColor(st.color), CircleShape).padding((size / 8).dp), contentAlignment = Alignment.Center) {
-            androidx.compose.foundation.Image(image, st.name, Modifier.fillMaxWidth())
-        }
+        // Straight on the background: no circle, ring or white backing.
+        androidx.compose.foundation.Image(image, st.name, Modifier.size(size.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
     }
 }
