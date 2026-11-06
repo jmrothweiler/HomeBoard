@@ -109,11 +109,17 @@ class DavClient(private val http: Http, baseUrl: String) {
         throw DavException(msg, r.code)
     }
 
+    /**
+     * Asks Nextcloud to list calendar subscriptions (imported webcal / .ics links) as ordinary read-only
+     * calendars it keeps up to date itself. Without it they appear only as links HomeBoard can't read.
+     */
+    private val WEBCAL = mapOf("X-NC-CalDAV-Webcal-Caching" to "On")
+
     fun propfind(url: String, depth: String, propXml: String): List<DavResponse> {
         val body = """<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:ic="http://apple.com/ns/ical/" xmlns:oc="http://owncloud.org/ns">
 <d:prop>$propXml</d:prop></d:propfind>"""
-        val r = check(http.execute("PROPFIND", abs(url), mapOf("Depth" to depth), body, XML), "reading $url", 207)
+        val r = check(http.execute("PROPFIND", abs(url), mapOf("Depth" to depth) + WEBCAL, body, XML), "reading $url", 207)
         return parseMultistatus(r.body)
     }
 
@@ -173,7 +179,7 @@ class DavClient(private val http: Http, baseUrl: String) {
 <d:prop><d:getetag/><c:calendar-data><c:expand start="$s" end="$e"/></c:calendar-data></d:prop>
 <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="$s" end="$e"/></c:comp-filter></c:comp-filter></c:filter>
 </c:calendar-query>"""
-        val r = check(http.execute("REPORT", abs(cal.href), mapOf("Depth" to "1"), body, XML), "loading ${cal.name}", 207)
+        val r = check(http.execute("REPORT", abs(cal.href), mapOf("Depth" to "1") + WEBCAL, body, XML), "loading ${cal.name}", 207)
         val out = mutableListOf<CalEvent>()
         for (resp in parseMultistatus(r.body)) {
             val data = resp.prop(CALDAV, "calendar-data")?.textContent ?: continue
@@ -190,7 +196,7 @@ class DavClient(private val http: Http, baseUrl: String) {
 <d:prop><d:getetag/><c:calendar-data/></d:prop>
 <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO"/></c:comp-filter></c:filter>
 </c:calendar-query>"""
-        val r = check(http.execute("REPORT", abs(cal.href), mapOf("Depth" to "1"), body, XML), "loading ${cal.name}", 207)
+        val r = check(http.execute("REPORT", abs(cal.href), mapOf("Depth" to "1") + WEBCAL, body, XML), "loading ${cal.name}", 207)
         return parseMultistatus(r.body).mapNotNull { resp ->
             val data = resp.prop(CALDAV, "calendar-data")?.textContent ?: return@mapNotNull null
             val vcal = ICal.parse(data).firstOrNull { it.name == "VCALENDAR" } ?: return@mapNotNull null

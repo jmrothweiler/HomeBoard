@@ -283,7 +283,7 @@ async function fetchFavicon(site) {
 /* ------------------------------------------------------------------ Nextcloud pass-through */
 
 const ALLOWED = [/^\/remote\.php\/dav\//, /^\/index\.php\/apps\/cookbook\/api\//]
-const PASS_REQ = ['depth', 'if-match', 'if-none-match', 'content-type', 'accept', 'destination', 'overwrite']
+const PASS_REQ = ['depth', 'x-nc-caldav-webcal-caching', 'if-match', 'if-none-match', 'content-type', 'accept', 'destination', 'overwrite']
 const PASS_RES = ['content-type', 'etag', 'last-modified', 'content-length', 'dav', 'oc-etag', 'oc-fileid', 'content-disposition']
 
 async function proxy(req, res, url) {

@@ -22,6 +22,12 @@ export interface CalendarInfo {
   ctag: string | null
   readOnly: boolean
 }
+/**
+ * Asks Nextcloud to list calendar subscriptions (imported webcal / .ics links) as ordinary read-only
+ * calendars it keeps up to date itself. Without it they appear only as links HomeBoard can't read.
+ */
+const WEBCAL = { 'X-NC-CalDAV-Webcal-Caching': 'On' }
+
 export const hasEvents = (c: CalendarInfo) => c.components.length === 0 || c.components.includes('VEVENT')
 export const hasTasks = (c: CalendarInfo) => c.components.includes('VTODO')
 
@@ -170,7 +176,7 @@ export class DavClient {
     const body = `<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:ic="http://apple.com/ns/ical/" xmlns:oc="http://owncloud.org/ns">
 <d:prop>${propXml}</d:prop></d:propfind>`
-    const r = this.check(await this.http.execute('PROPFIND', this.abs(url), { Depth: depth }, body, XML), `reading ${url}`, 207)
+    const r = this.check(await this.http.execute('PROPFIND', this.abs(url), { Depth: depth, ...WEBCAL }, body, XML), `reading ${url}`, 207)
     return parseMultistatus(r.body)
   }
 
@@ -230,7 +236,7 @@ export class DavClient {
 <d:prop><d:getetag/><c:calendar-data><c:expand start="${s}" end="${e}"/></c:calendar-data></d:prop>
 <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${s}" end="${e}"/></c:comp-filter></c:comp-filter></c:filter>
 </c:calendar-query>`
-    const r = this.check(await this.http.execute('REPORT', this.abs(cal.href), { Depth: '1' }, body, XML), `loading ${cal.name}`, 207)
+    const r = this.check(await this.http.execute('REPORT', this.abs(cal.href), { Depth: '1', ...WEBCAL }, body, XML), `loading ${cal.name}`, 207)
     const out: CalEvent[] = []
     for (const resp of parseMultistatus(r.body)) {
       const data = resp.prop(CALDAV, 'calendar-data')?.textContent
@@ -249,7 +255,7 @@ export class DavClient {
 <d:prop><d:getetag/><c:calendar-data/></d:prop>
 <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO"/></c:comp-filter></c:filter>
 </c:calendar-query>`
-    const r = this.check(await this.http.execute('REPORT', this.abs(cal.href), { Depth: '1' }, body, XML), `loading ${cal.name}`, 207)
+    const r = this.check(await this.http.execute('REPORT', this.abs(cal.href), { Depth: '1', ...WEBCAL }, body, XML), `loading ${cal.name}`, 207)
     const out: TaskItem[] = []
     for (const resp of parseMultistatus(r.body)) {
       const data = resp.prop(CALDAV, 'calendar-data')?.textContent

@@ -26,9 +26,9 @@ export class FakeNextcloud {
 
   nextEtag() { return `"e${this.etagCounter++}"` }
 
-  addCalendar(slug, name, color, comps = ['VEVENT']) {
+  addCalendar(slug, name, color, comps = ['VEVENT'], subscribed = false) {
     const href = `/remote.php/dav/calendars/${USER}/${slug}/`
-    this.calendars.set(href, { name, color, comps, objects: new Map() })
+    this.calendars.set(href, { name, color, comps, objects: new Map(), subscribed })
     return href
   }
 
@@ -82,11 +82,14 @@ export class FakeNextcloud {
     const home = `/remote.php/dav/calendars/${USER}/`
     if (p === home && method === 'PROPFIND') {
       const out = [this.resp(home, '<d:resourcetype><d:collection/></d:resourcetype>')]
+      // Like Nextcloud, subscriptions are only listed as calendars when the client asks for cached subscriptions.
+      const cached = h['x-nc-caldav-webcal-caching'] === 'On'
       for (const [href, c] of this.calendars) {
-        out.push(this.resp(href, `<d:resourcetype><d:collection/><cal:calendar/></d:resourcetype><d:displayname>${xmlEsc(c.name)}</d:displayname>` +
+        if (c.subscribed && !cached) { out.push(this.resp(href, `<d:resourcetype><d:collection/><cs:subscribed/></d:resourcetype><d:displayname>${xmlEsc(c.name)}</d:displayname>`)); continue }
+        out.push(this.resp(href, `<d:resourcetype><d:collection/><cal:calendar/>${c.subscribed ? '<cs:subscribed/>' : ''}</d:resourcetype><d:displayname>${xmlEsc(c.name)}</d:displayname>` +
           `<x1:calendar-color>${c.color}</x1:calendar-color><cs:getctag>${c.objects.size}</cs:getctag>` +
           `<cal:supported-calendar-component-set>${c.comps.map(x => `<cal:comp name="${x}"/>`).join('')}</cal:supported-calendar-component-set>` +
-          `<d:current-user-privilege-set><d:privilege><d:write/></d:privilege></d:current-user-privilege-set>`))
+          `<d:current-user-privilege-set><d:privilege>${c.subscribed ? '<d:read/>' : '<d:write/>'}</d:privilege></d:current-user-privilege-set>`))
       }
       return r(207, this.ms(out), { 'content-type': 'application/xml' })
     }
@@ -248,6 +251,8 @@ export function demo(fake, today = new Date()) {
   const todo = fake.addCalendar('homeboard-todo', 'HomeBoard To-Do', '#5aa9f2', ['VTODO'])
   const shop = fake.addCalendar('shopping', 'Shopping', '#6cc08b', ['VTODO'])
   const meals = fake.addCalendar('meals', 'Meals', '#e8a100')
+  const hol = fake.addCalendar('us-holidays', 'US Holidays', '#d14343', ['VEVENT'], true)
+  allDay(hol, 'Veterans Day', add(t, 5))
   ev(fam, 'Ava — piano lesson', t, 16, 30, 45)
   ev(work, 'Team standup', t, 9, 0, 30)
   ev(fam, 'Dentist (Leo)', add(t, 1), 10, 15, 60)

@@ -169,6 +169,7 @@ END:VCALENDAR
         val requests = mutableListOf<String>()
         var interfereOnce: (() -> Unit)? = null
         var proxyMangle: ((String) -> String)? = null   // simulates a web server rewriting ETags
+        var calHeaders: Map<String, String> = emptyMap()
 
         override fun execute(method: String, url: String, headers: Map<String, String>, body: String?, contentType: String?): HttpResult {
             requests.add("$method $url")
@@ -177,7 +178,7 @@ END:VCALENDAR
             return when {
                 method == "PROPFIND" && path == "/remote.php/dav/" -> ms(PRINCIPAL)
                 method == "PROPFIND" && path.startsWith("/remote.php/dav/principals/") -> ms(HOME)
-                method == "PROPFIND" && path == "/remote.php/dav/calendars/jon%20r/" -> ms(CALS)
+                method == "PROPFIND" && path == "/remote.php/dav/calendars/jon%20r/" -> { calHeaders = headers; ms(CALS) }
                 method == "REPORT" && path.endsWith("/personal/") -> ms(EVENTS)
                 method == "REPORT" && path.endsWith("/groceries/") -> ms(TASKS)
                 method == "PUT" && path.startsWith("/remote.php/dav/calendars/") -> HttpResult(201, mapOf("etag" to "\"new\""), "")
@@ -221,7 +222,8 @@ END:VCALENDAR
     }
 
     fun calendars() {
-        val dav = DavClient(FakeNextcloud(), "https://cloud.example.com/")
+        val fake = FakeNextcloud()
+        val dav = DavClient(fake, "https://cloud.example.com/")
         eq(dav.userId(), "jon r", "user id decoded from principal")
         val cals = dav.listCalendars()
         eq(cals.map { it.name }, listOf("Personal", "Groceries", "Holidays (Mom)"), "calendars (inbox skipped)")
@@ -229,6 +231,7 @@ END:VCALENDAR
         check(cals[0].hasEvents && !cals[0].hasTasks && !cals[0].readOnly, "personal: events, writable")
         check(cals[1].hasTasks && !cals[1].hasEvents && !cals[1].readOnly, "groceries: tasks, writable")
         check(cals[2].readOnly, "shared read-only calendar")
+        eq(fake.calHeaders["X-NC-CalDAV-Webcal-Caching"], "On", "asks for subscriptions as calendars")
     }
 
     fun events() {
