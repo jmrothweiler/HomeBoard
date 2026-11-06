@@ -179,6 +179,8 @@ END:VCALENDAR
                 method == "PROPFIND" && path == "/remote.php/dav/" -> ms(PRINCIPAL)
                 method == "PROPFIND" && path.startsWith("/remote.php/dav/principals/") -> ms(HOME)
                 method == "PROPFIND" && path == "/remote.php/dav/calendars/jon%20r/" -> { calHeaders = headers; ms(CALS) }
+                method == "PROPPATCH" && path.endsWith("/personal/") -> { calHeaders = headers + ("body" to body.orEmpty()); ms(propstat(path, "200 OK")) }
+                method == "PROPPATCH" -> ms(propstat(path, "403 Forbidden"))
                 method == "REPORT" && path.endsWith("/personal/") -> ms(EVENTS)
                 method == "REPORT" && path.endsWith("/groceries/") -> ms(TASKS)
                 method == "PUT" && path.startsWith("/remote.php/dav/calendars/") -> HttpResult(201, mapOf("etag" to "\"new\""), "")
@@ -215,6 +217,9 @@ END:VCALENDAR
         }
     }
 
+    private fun propstat(path: String, status: String) = "<d:multistatus xmlns:d=\"DAV:\" xmlns:ic=\"http://apple.com/ns/ical/\"><d:response><d:href>$path</d:href>" +
+        "<d:propstat><d:prop><ic:calendar-color/></d:prop><d:status>HTTP/1.1 $status</d:status></d:propstat></d:response></d:multistatus>"
+
     fun multistatus() {
         val r = DavClient.parseMultistatus(CALS)
         eq(r.size, 5, "responses")
@@ -232,6 +237,9 @@ END:VCALENDAR
         check(cals[1].hasTasks && !cals[1].hasEvents && !cals[1].readOnly, "groceries: tasks, writable")
         check(cals[2].readOnly, "shared read-only calendar")
         eq(fake.calHeaders["X-NC-CalDAV-Webcal-Caching"], "On", "asks for subscriptions as calendars")
+        dav.setCalendarColor(cals[0], "#14b8a6")
+        check(fake.calHeaders["body"]!!.contains("<ic:calendar-color>#14b8a6</ic:calendar-color>"), "colour sent")
+        check(runCatching { dav.setCalendarColor(cals[1], "#14b8a6") }.isFailure, "refused colour reported")
     }
 
     fun events() {

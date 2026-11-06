@@ -79,6 +79,9 @@ Tip: the wall tablet can use a separate "family" Nextcloud account that everythi
   town; it's shared by the whole household. Each device chooses its Today card under **Settings → Weather**: **Full**
   (with a 5-day strip) or **Compact** (current weather plus one line about rain, snow, storms, heat, cold or wind in the
   next three days).
+- **Calendars:** **Settings → Calendars to show** lists every calendar in your Nextcloud account, including
+  subscriptions (calendars added from a link, shown read only). Tap a calendar's colour to change it; the colour is
+  saved in Nextcloud, so it matches the Nextcloud Calendar app and every device signed in to that account.
 - **Chores:** off until you switch it on in **Settings → Tabs**. Each person gets a column of today's
   chores; chores can rotate between people and earn kids 1–3 stars (weekly totals reset on Sunday).
 - **Trash & recycling:** set the pickup days in **Settings → Trash & recycling**. Today shows a banner the

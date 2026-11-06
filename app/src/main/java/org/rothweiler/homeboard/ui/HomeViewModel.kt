@@ -451,6 +451,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /* ---------------------------------------------------------------- settings */
 
+    /** Saves a calendar's colour in Nextcloud, so it matches everywhere that account is used. */
+    fun setCalendarColor(cal: CalendarInfo, color: String) = act("Colour saved") {
+        Repo.io { Repo.dav.setCalendarColor(cal, color) }
+        calendars = calendars.map { if (it.href == cal.href) it.copy(color = color) else it }
+    }
+
     fun setCalendarVisible(cal: CalendarInfo, show: Boolean) {
         val all = calendars.filter { it.hasEvents }.map { it.href }.toSet()
         val cur = prefs.visibleCalendars ?: all

@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import {
   changeFolder, chooseList, clearList, deleteMember, isCalendarVisible, listCal, listsShared, saveMember, saveTrash, setCalendarVisible,
-  setFirstDay, setPrefs, setTabVisible, signOut, weatherPlace, searchPlaces, setWeatherPlace, tabVisible, thisWeeksRegularPickup, toggleDelay, useApp, chooseMealsCalendar, mealsCal,
+  setCalendarColor, setFirstDay, setPrefs, setTabVisible, signOut, weatherPlace, searchPlaces, setWeatherPlace, tabVisible, thisWeeksRegularPickup, toggleDelay, useApp, chooseMealsCalendar, mealsCal,
 } from '../app'
 import { addDays, clock, dayName, isoDow, monthShort, dayOfMonth, today, type LocalDate } from '../core/dates'
 import { hasEvents, hasTasks } from '../core/dav'
@@ -22,12 +22,16 @@ const WEEK: [number, string][] = [[7, 'Sun'], [1, 'Mon'], [2, 'Tue'], [3, 'Wed']
 const nextOn = (wd: number, from: LocalDate) => { let d = from; while (isoDow(d) !== wd) d = addDays(d, 1); return d }
 const longDate = (d: LocalDate) => `${dayName(d)}, ${monthShort(d)} ${dayOfMonth(d)}`
 
+/** Swatches offered for calendar colours (the last circle opens a full colour picker). */
+const CAL_COLORS = ['#1e6fd9', '#2d9cdb', '#14b8a6', '#22b573', '#84cc16', '#e8a100', '#ff7a3d', '#d14343', '#ec4899', '#8b5cf6', '#795548']
+
 export function SettingsScreen() {
   const s = useApp()
   const p = s.prefs
   const [member, setMember] = useState<Member | 'new' | null>(null)
   const [folder, setFolder] = useState(p.houseFolder)
   const [deviceName, setDeviceName] = useState(p.deviceName)
+  const [colorFor, setColorFor] = useState<string | null>(null)
   const [confirmOut, setConfirmOut] = useState(false)
   const notifState = typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
   const plan = s.house.trash
@@ -122,13 +126,30 @@ export function SettingsScreen() {
           {tabVisible('weather') && <WeatherSettings />}
           <Section title="Calendars to show" color={C.calendar}>
             {s.calendars.filter(hasEvents).map(c => (
-              <div key={c.href} class="setrow">
-                <Dot color={c.color ?? 'var(--neutral)'} size={0.9} />
-                <div class="grow">{c.name}{c.readOnly && <small>read only</small>}</div>
-                <Switch on={isCalendarVisible(c)} onChange={v => setCalendarVisible(c, v)} color={c.color ?? undefined} label={c.name} />
+              <div key={c.href}>
+                <div class="setrow">
+                  <button class={colorFor === c.href ? 'colorbtn on' : 'colorbtn'} style={{ background: c.color ?? 'var(--neutral)' }}
+                    aria-label={`Colour of ${c.name}`} aria-expanded={colorFor === c.href} onClick={() => setColorFor(colorFor === c.href ? null : c.href)} />
+                  <div class="grow">{c.name}{(c.subscribed || c.readOnly) && <small>{[c.subscribed && 'subscribed', c.readOnly && 'read only'].filter(Boolean).join(' · ')}</small>}</div>
+                  <Switch on={isCalendarVisible(c)} onChange={v => setCalendarVisible(c, v)} color={c.color ?? undefined} label={c.name} />
+                </div>
+                {colorFor === c.href && (
+                  <div class="palette">
+                    {CAL_COLORS.map(col => (
+                      <button key={col} class={c.color === col ? 'sw on' : 'sw'} style={{ background: col }} aria-label={col} aria-pressed={c.color === col}
+                        onClick={() => { setColorFor(null); if (c.color !== col) setCalendarColor(c, col) }}>
+                        {c.color === col && <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>}
+                      </button>
+                    ))}
+                    <label class="sw custom" title="Other colour">
+                      <input type="color" aria-label="Other colour" value={c.color ?? '#0082c9'}
+                        onChange={e => { const v = e.currentTarget.value.toLowerCase(); setColorFor(null); if (v !== c.color) setCalendarColor(c, v) }} />
+                    </label>
+                  </div>
+                )}
               </div>
             ))}
-            <div style={{ color: 'var(--faint)', fontSize: '.82rem', paddingTop: '.4rem' }}>Saved in this browser.</div>
+            <div style={{ color: 'var(--faint)', fontSize: '.82rem', paddingTop: '.4rem' }}>Which calendars show is saved in this browser. Tap a colour to change it; colours are saved in Nextcloud, so they match the Nextcloud Calendar app and every device signed in to your account.</div>
           </Section>
 
           <Section title="Lists" color={C.grocery}>

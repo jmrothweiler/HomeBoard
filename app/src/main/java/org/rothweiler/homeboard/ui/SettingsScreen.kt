@@ -154,15 +154,7 @@ fun SettingsScreen(vm: HomeViewModel, wide: Boolean, onWallModeChanged: () -> Un
             Text("Week views include the calendar week and the Meals plan. Saved on this device.", color = HB.faint, fontSize = 13.sp,
                 modifier = Modifier.padding(bottom = 8.dp))
             Divider()
-            val evCals = vm.calendars.filter { it.hasEvents }
-            if (evCals.isEmpty()) Empty("Loading…")
-            evCals.forEach { c ->
-                Row(Modifier.fillMaxWidth().clickable { vm.setCalendarVisible(c, !vm.isCalendarVisible(c)) }, verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(vm.isCalendarVisible(c), null)
-                    Dot(hexColor(c.color)); Text("  ${c.name}", fontSize = 17.sp, modifier = Modifier.weight(1f))
-                    if (c.readOnly) Text("read only", color = HB.faint, fontSize = 14.sp)
-                }
-            }
+            CalendarRows(vm)
         }
     }
 

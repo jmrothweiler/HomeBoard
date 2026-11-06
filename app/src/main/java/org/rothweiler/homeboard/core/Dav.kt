@@ -37,6 +37,7 @@ data class CalendarInfo(
     val components: Set<String>,
     val ctag: String?,
     val readOnly: Boolean,
+    val subscribed: Boolean = false,   // a webcal subscription Nextcloud keeps up to date
 ) {
     val hasEvents get() = components.isEmpty() || "VEVENT" in components
     val hasTasks get() = "VTODO" in components
@@ -165,6 +166,7 @@ class DavClient(private val http: Http, baseUrl: String) {
                     components = comps,
                     ctag = r.prop("http://calendarserver.org/ns/", "getctag")?.textContent?.trim(),
                     readOnly = !canWrite,
+                    subscribed = r.prop("DAV:", "resourcetype")?.let { hasChild(it, "http://calendarserver.org/ns/", "subscribed") } == true,
                 )
             }
             .filter { !it.href.contains("/inbox") && !it.href.contains("/outbox") && !it.href.contains("/trashbin") }
@@ -304,6 +306,20 @@ ${if (color != null) "<ic:calendar-color>$color</ic:calendar-color>" else ""}
 <c:supported-calendar-component-set>$comps</c:supported-calendar-component-set></d:prop></d:set></c:mkcalendar>"""
         check(http.execute("MKCALENDAR", abs(href), emptyMap(), body, XML), "creating $name", 201)
         return CalendarInfo(href, name, color, components.toSet(), null, false)
+    }
+
+    /**
+     * Changes a calendar's colour in Nextcloud ("#RRGGBB"). Works for subscriptions too; on a calendar shared with
+     * the user, Nextcloud keeps the colour for this user only.
+     */
+    fun setCalendarColor(cal: CalendarInfo, color: String) {
+        val body = """<?xml version="1.0" encoding="utf-8"?>
+<d:propertyupdate xmlns:d="DAV:" xmlns:ic="http://apple.com/ns/ical/">
+<d:set><d:prop><ic:calendar-color>${xmlEsc(color)}</ic:calendar-color></d:prop></d:set></d:propertyupdate>"""
+        val r = check(http.execute("PROPPATCH", abs(cal.href), emptyMap(), body, XML), "changing the colour of ${cal.name}", 207)
+        if (parseMultistatus(r.body).none { it.prop("http://apple.com/ns/ical/", "calendar-color") != null }) {
+            throw DavException("Nextcloud didn't save the colour of ${cal.name}.")
+        }
     }
 
     /* ---- plain files (for the shared house file) */

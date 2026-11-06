@@ -76,7 +76,9 @@ describe('CalDAV client', () => {
     expect(cals.map(c => c.name)).toContain('Shopping')
     // Subscriptions (imported calendars) are listed, read only, with their events.
     const hol = cals.find(c => c.name === 'US Holidays')!
-    expect(hol.readOnly).toBe(true)
+    expect([hol.readOnly, hol.subscribed]).toEqual([true, true])
+    await dav.setCalendarColor(hol, '#14b8a6')
+    expect((await dav.listCalendars()).find(c => c.name === 'US Holidays')!.color).toBe('#14b8a6')
     expect((await dav.events(hol, new Date(2026, 10, 1), new Date(2026, 11, 1))).map(e => e.title)).toContain('Veterans Day')
     const shop = cals.find(c => c.name === 'Shopping')!
     expect(hasTasks(shop)).toBe(true)

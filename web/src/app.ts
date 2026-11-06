@@ -517,6 +517,14 @@ export function dueHere(): Dose[] {
 
 /* ---------------------------------------------------------------- settings */
 
+/** Saves a calendar's colour in Nextcloud, so it matches everywhere that account is used. */
+export function setCalendarColor(cal: CalendarInfo, color: string) {
+  return act('Colour saved', async () => {
+    await dav.setCalendarColor(cal, color)
+    set({ calendars: state.calendars.map(c => (c.href === cal.href ? { ...c, color } : c)) })
+  })
+}
+
 export function setCalendarVisible(cal: CalendarInfo, show: boolean) {
   const all = state.calendars.filter(hasEvents).map(c => c.href)
   const cur = state.prefs.visibleCalendars ?? all

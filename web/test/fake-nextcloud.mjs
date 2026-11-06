@@ -100,6 +100,11 @@ export class FakeNextcloud {
       this.calendars.set(p, { name, color, comps, objects: new Map() })
       return r(201)
     }
+    if (method === 'PROPPATCH' && this.calendars.has(p)) {
+      const color = /<ic:calendar-color>([^<]*)</.exec(text)?.[1]
+      if (color) this.calendars.get(p).color = color
+      return r(207, this.ms([this.resp(p, '<x1:calendar-color/>')]), { 'content-type': 'application/xml' })
+    }
     const cal = this.calendars.get(p)
     if (cal && method === 'REPORT') {
       const wantTodo = text.includes('name="VTODO"')

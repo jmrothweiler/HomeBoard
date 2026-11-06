@@ -21,6 +21,8 @@ export interface CalendarInfo {
   components: string[]
   ctag: string | null
   readOnly: boolean
+  /** A webcal subscription Nextcloud keeps up to date. */
+  subscribed?: boolean
 }
 /**
  * Asks Nextcloud to list calendar subscriptions (imported webcal / .ics links) as ordinary read-only
@@ -223,6 +225,7 @@ export class DavClient {
           components: Array.from(new Set(comps)),
           ctag: r.prop('http://calendarserver.org/ns/', 'getctag')?.textContent?.trim() ?? null,
           readOnly: !canWrite,
+          subscribed: children(r.prop('DAV:', 'resourcetype')!).some(c => c.namespaceURI === 'http://calendarserver.org/ns/' && c.localName === 'subscribed'),
         }
       })
       .filter(c => !c.href.includes('/inbox') && !c.href.includes('/outbox') && !c.href.includes('/trashbin'))
@@ -354,6 +357,20 @@ export class DavClient {
         t.remove('PERCENT-COMPLETE')
       }
     })
+  }
+
+  /**
+   * Changes a calendar's colour in Nextcloud ("#RRGGBB"). Works for subscriptions too; on a calendar shared with
+   * the user, Nextcloud keeps the colour for this user only.
+   */
+  async setCalendarColor(cal: CalendarInfo, color: string): Promise<void> {
+    const body = `<?xml version="1.0" encoding="utf-8"?>
+<d:propertyupdate xmlns:d="DAV:" xmlns:ic="http://apple.com/ns/ical/">
+<d:set><d:prop><ic:calendar-color>${xmlEsc(color)}</ic:calendar-color></d:prop></d:set></d:propertyupdate>`
+    const r = this.check(await this.http.execute('PROPPATCH', this.abs(cal.href), {}, body, XML), `changing the colour of ${cal.name}`, 207)
+    if (!parseMultistatus(r.body).some(x => x.prop('http://apple.com/ns/ical/', 'calendar-color') != null)) {
+      throw new DavError(`Nextcloud didn't save the colour of ${cal.name}.`)
+    }
   }
 
   async makeCalendar(name: string, components: string[], color: string | null = null): Promise<CalendarInfo> {
