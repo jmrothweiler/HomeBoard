@@ -4,7 +4,9 @@ import {
 } from '../app'
 import { addDays, dayName, monthName, dayOfMonth, clock } from '../core/dates'
 import { overlaps, type CalEvent } from '../core/dav'
-import { Btn, C, Chip, Dot, DoseRow, Empty, Icon, Link, Section } from './common'
+import { Btn, C, Chip, Dot, DoseRow, Empty, Icon, Link, Section, StoreIcon } from './common'
+import type { TaskItem } from '../core/dav'
+import type { Store } from '../core/house'
 import { AddEventDialog, EventDialog, EventRow } from './Calendar'
 import { TodoRow } from './Lists'
 import { RecipePhoto } from './Meals'
@@ -108,9 +110,7 @@ export function TodayScreen({ go }: { go: (s: Screen) => void }) {
       {tabVisible('shopping') && (
         <Section title="Shopping" color={C.grocery} action={<Link color={C.grocery} onClick={() => go('shopping')}>Open list ({openShop.length})</Link>}>
           {!openShop.length && <Empty>The list is empty.</Empty>}
-          <div class="chips" style={{ padding: '.3rem 0 .2rem' }}>
-            {openShop.slice(0, 16).map(g => <Chip key={g.href} color={storeOf(g)?.color ?? C.grocery} onClick={() => go('shopping')}>{g.summary}</Chip>)}
-          </div>
+          <ShopGroups items={openShop} onOpen={() => go('shopping')} />
         </Section>
       )}
     </div>
@@ -139,6 +139,26 @@ function TrashBanner(p: { day: string; trash: boolean; recycling: boolean; tomor
         <p>{p.tomorrow ? 'Take the bins to the curb tonight' : `Bins go to the curb this morning${p.nextWeek ? ' · recycling is next week' : ''}`}</p>
       </div>
       <Btn kind="good" onClick={() => binsOut(p.day)}>✓&nbsp; Bins are out</Btn>
+    </div>
+  )
+}
+
+/** Today's shopping card: open items grouped by store (stores in Settings order, then items with no store). */
+function ShopGroups({ items, onOpen }: { items: TaskItem[]; onOpen: () => void }) {
+  const s = useApp()
+  const groups = [...s.house.stores.map(st => ({ st, list: items.filter(g => storeOf(g)?.id === st.id) })),
+    { st: null as Store | null, list: items.filter(g => !storeOf(g)) }].filter(g => g.list.length)
+  return (
+    <div class="shopgroups">
+      {groups.map(({ st, list }) => (
+        <div key={st?.id ?? 'none'} class="shopgroup">
+          <div class="label hrow" style={{ '--c': st?.color ?? 'var(--muted)', gap: '.45rem' }}>
+            {st && <StoreIcon store={st} size={1.3} />}{st ? st.name : 'Any store'}
+            <span style={{ color: 'var(--faint)', fontWeight: 600 }}>· {list.length}</span>
+          </div>
+          <div class="chips">{list.map(g => <Chip key={g.href} color={st?.color ?? C.grocery} onClick={onOpen}>{g.summary}</Chip>)}</div>
+        </div>
+      ))}
     </div>
   )
 }

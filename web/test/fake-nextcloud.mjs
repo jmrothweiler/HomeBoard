@@ -5,6 +5,7 @@
  */
 import http from 'node:http'
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 
 const USER = 'jon'
 const xmlEsc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -300,13 +301,17 @@ export function demo(fake, today = new Date()) {
   const tue = add(t, ((2 - (t.getDay() === 0 ? 7 : t.getDay())) + 7) % 7)
   const stamp = d => `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`
   const at = (h, m) => stamp(new Date(t.getFullYear(), t.getMonth(), t.getDate(), h, m))
+  for (const n of ['aldi', 'costco', 'target']) {
+    fake.files.set(`HomeBoard/store-icons/${n}.png`, { body: fs.readFileSync(new URL(`./fixtures/store-${n}.png`, import.meta.url)), etag: fake.nextEtag(), type: 'image/png' })
+    fake.folders.add('HomeBoard/store-icons')
+  }
   fake.putFileText('HomeBoard/house.json', JSON.stringify({
     version: 1,
     members: [{ id: 'jon', name: 'Jon', color: '#2d9cdb' }, { id: 'sara', name: 'Sara', color: '#ec4899' },
       { id: 'ava', name: 'Ava', color: '#22b573' }, { id: 'leo', name: 'Leo', color: '#ff7a3d' }],
-    stores: [{ id: 'aldi', name: 'Aldi', color: '#00539f', website: 'aldi.us', icon: null },
-      { id: 'costco', name: 'Costco', color: '#e31837', website: null, icon: null },
-      { id: 'target', name: 'Target', color: '#cc0000', website: null, icon: null }],
+    stores: [{ id: 'aldi', name: 'Aldi', color: '#00539f', website: 'aldi.us', icon: 'store-icons/aldi.png' },
+      { id: 'costco', name: 'Costco', color: '#e31837', website: null, icon: 'store-icons/costco.png' },
+      { id: 'target', name: 'Target', color: '#cc0000', website: null, icon: 'store-icons/target.png' }],
     meds: [
       { id: 'm1', memberId: 'jon', name: 'Lisinopril', dose: '10 mg', times: ['08:00'], days: [1, 2, 3, 4, 5, 6, 7], notes: null, active: true, created: '2026-01-01' },
       { id: 'm2', memberId: 'sara', name: 'Vitamin D', dose: '1 capsule', times: ['08:00', '20:00'], days: [1, 2, 3, 4, 5, 6, 7], notes: 'With food', active: true, created: '2026-01-01' },

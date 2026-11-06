@@ -369,3 +369,7 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 .colorbtn.on { outline: 3px solid var(--text); outline-offset: 2px; }
 .palette { display: flex; flex-wrap: wrap; gap: .55rem; padding: .2rem 0 .9rem 2.9rem; }
 @media (max-width: 640px) { .palette { padding-left: 0; } }
+
+/* Today: shopping grouped by store */
+.shopgroups { display: flex; flex-direction: column; gap: .7rem; padding: .3rem 0 .3rem; }
+.shopgroup > .label { margin: 0 0 .35rem; }

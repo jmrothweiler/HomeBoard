@@ -199,8 +199,21 @@ fun TodayScreen(vm: HomeViewModel, wide: Boolean, go: (Screen) -> Unit, openEven
             }
             if (vm.tabVisible("shopping")) Section("Shopping", tint = HB.grocery, action = { TextButton(onClick = { go(Screen.GROCERY) }) { Text("Open list (${openGroc.size})", color = HB.grocery) } }) {
                 if (openGroc.isEmpty()) Empty("The list is empty.")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    openGroc.take(16).forEach { g -> ChipButton(g.summary, color = vm.itemColor(g)) { go(Screen.GROCERY) } }
+                // Grouped by store (Settings order), then items with no store; the store icon is in each heading.
+                val groups = openGroc.groupBy { vm.storeOf(it)?.id }
+                (vm.house.stores.map { it.id } + listOf<String?>(null)).filter { it in groups }.forEachIndexed { gi, id ->
+                    val st = vm.house.stores.firstOrNull { it.id == id }
+                    val list = groups.getValue(id)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = if (gi == 0) 4.dp else 14.dp, bottom = 6.dp)) {
+                        if (st != null) StoreIcon(vm, st, 22)
+                        Text((st?.name ?: "Any store").uppercase(), color = st?.let { hexColor(it.color) } ?: HB.muted,
+                            fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.sp)
+                        Text("· ${list.size}", color = HB.faint, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        list.forEach { g -> ChipButton(g.summary, color = vm.itemColor(g)) { go(Screen.GROCERY) } }
+                    }
                 }
             }
         }
