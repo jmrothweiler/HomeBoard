@@ -69,7 +69,7 @@ describe('as-needed medicines', () => {
   })
 
   it('round-trips through the house file', () => {
-    const old = d('old', ibu, 'jon', new Date(Date.now() - 61 * 86400000))
+    const old = d('old', ibu, 'jon', new Date(Date.now() - 367 * 86400000))
     const h = withPrnDose({ ...emptyHouse(), prnMeds: [tylenol, ibu], prnLog: log }, old)
     const back = houseFromJson(houseToJson(h))
     expect(back.prnMeds).toEqual([tylenol, ibu])

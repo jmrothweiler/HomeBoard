@@ -50,7 +50,8 @@ export interface PrnDose {
 
 export interface PrnStatus { last: PrnDose | null; nextOk: Date | null; okNow: boolean; in24h: number; limited: boolean }
 
-export const KEEP_DAYS = 60
+/** Medication history (scheduled and as-needed) is kept a year, so exports can reach back that far. */
+export const KEEP_DAYS = 366
 const H = 3600000
 
 export const matches = (d: PrnDose, m: PrnMed) => d.medId === m.id || (d.medId == null && d.name.toLowerCase() === m.name.toLowerCase())

@@ -9,7 +9,7 @@ import {
 } from './dates'
 import { uuid } from './dav'
 import type { WeatherPlace } from './weather'
-import { prnLogIn, prnLogOut, prnMedsIn, prnMedsOut, prunedLog, type PrnDose, type PrnMed } from './asNeeded'
+import { KEEP_DAYS, prnLogIn, prnLogOut, prnMedsIn, prnMedsOut, prunedLog, type PrnDose, type PrnMed } from './asNeeded'
 
 export interface Member { id: string; name: string; color: string }
 export interface Med {
@@ -197,8 +197,8 @@ export const memberById = (h: House, id: string | null | undefined) => h.members
 export const memberByName = (h: House, n: string) => h.members.find(m => ieq(m.name, n))
 export const storeByName = (h: House, n: string) => h.stores.find(s => ieq(s.name, n))
 
-function keepRecent<T>(m: Record<string, T>): Record<string, T> {
-  const cutoff = addDays(today(), -60)
+function keepRecent<T>(m: Record<string, T>, days = 60): Record<string, T> {
+  const cutoff = addDays(today(), -days)
   return Object.fromEntries(Object.entries(m).filter(([k]) => (k.split('|')[1] ?? '') >= cutoff))
 }
 
@@ -206,7 +206,7 @@ export function withLog(h: House, medId: string, day: LocalDate, slot: string, e
   const log = { ...h.log }
   const k = logKey(medId, day, slot)
   if (entry) log[k] = entry; else delete log[k]
-  return { ...h, log: keepRecent(log) }
+  return { ...h, log: keepRecent(log, KEEP_DAYS) } // a year, so exports reach back that far
 }
 
 export function withChoreDone(h: House, key: string, done: ChoreDone | null): House {

@@ -50,7 +50,7 @@ data class PrnStatus(val last: PrnDose?, val nextOk: LocalDateTime?, val okNow: 
 
 object AsNeeded {
     private val CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
-    const val KEEP_DAYS = 60L
+    const val KEEP_DAYS = MedExport.KEEP_DAYS
 
     /** Doses of this medicine: by id, or one-off doses with the same name. */
     fun matches(d: PrnDose, m: PrnMed) = d.medId == m.id || (d.medId == null && d.name.equals(m.name, ignoreCase = true))

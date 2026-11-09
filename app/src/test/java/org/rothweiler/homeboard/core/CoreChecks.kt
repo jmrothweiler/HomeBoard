@@ -21,7 +21,7 @@ object CoreChecks {
 
     fun runAll(): Int {
         count = 0
-        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded()
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport()
         return count
     }
 
@@ -217,6 +217,35 @@ END:VCALENDAR
         }
     }
 
+    fun medExport() {
+        val now = LocalDateTime.of(2026, 11, 9, 10, 0)
+        val leo = Member("leo", "Leo", "#ff7a3d")
+        val sara = Member("sara", "Sara", "#ec4899")
+        val drops = Med("dr", "leo", "Allergy drops", "2 drops", listOf("07:30"), (1..7).toSet(), null, true, LocalDate.of(2026, 11, 1))
+        val vit = Med("vd", "sara", "Vitamin D", "1 capsule", listOf("08:00"), (1..7).toSet(), null, true, LocalDate.of(2026, 11, 7))
+        val ty = PrnMed("ty", "Children's Tylenol", listOf(PrnAmount("5 mL", listOf("leo"))), 240, 5)
+        var h = House(members = listOf(leo, sara), meds = listOf(drops, vit), prnMeds = listOf(ty))
+        h = h.withLog("dr", LocalDate.of(2026, 11, 8), "07:30", DoseLog(DoseState.TAKEN, LocalDateTime.of(2026, 11, 8, 7, 31), "Sara", null))
+        h = h.withLog("dr", LocalDate.of(2026, 11, 9), "07:30", DoseLog(DoseState.SKIPPED, LocalDateTime.of(2026, 11, 9, 7, 40), "Jon", null))
+        h = h.withLog("vd", LocalDate.of(2026, 11, 8), "08:00", DoseLog(DoseState.TAKEN, LocalDateTime.of(2026, 11, 8, 8, 2), null, null))
+        h = h.withPrnDose(PrnDose("p1", "ty", "Children's Tylenol", "5 mL", "leo", LocalDateTime.of(2026, 11, 8, 22, 30), "Kitchen PC", "fever, 101.4°"))
+        h = h.withPrnDose(PrnDose("p2", null, "=Cough drops", "1", "leo", LocalDateTime.of(2026, 10, 30, 9, 0), null, null))
+        val o = MedExportOptions(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 9), "leo")
+        eq(MedExport.rows(h, o, now).map { it.medicine + "/" + it.status }, listOf("Allergy drops/Given", "Children's Tylenol/Given"), "Leo, given only")
+        val all = MedExport.rows(h, o.copy(memberId = null, skippedAndMissed = true), now).map { it.at.toLocalDate().dayOfMonth.toString() + " " + it.medicine + "/" + it.status }
+        check("8 Vitamin D/Given" in all && "9 Allergy drops/Skipped" in all && "7 Vitamin D/Missed" in all && "9 Vitamin D/Missed" !in all, "skipped and missed (a dose still due isn't missed): $all")
+        eq(all.count { it.endsWith("/Missed") && it.contains("Allergy") }, 7, "missed Nov 1-7")
+        eq(MedExport.rows(h, o.copy(scheduled = false), now).size, 1, "as-needed only")
+        eq(MedExport.rows(h, o.copy(from = LocalDate.of(2026, 10, 1)), now).size, 3, "earlier one-off in a wider range")
+        val csv = MedExport.csv(MedExport.rows(h, o.copy(from = LocalDate.of(2026, 10, 1)), now))
+        check(csv.startsWith("\uFEFFDate,Time,Person"), "csv header")
+        check(csv.contains("2026-11-08,22:30,Leo,Children's Tylenol,5 mL,As needed,Given,,\"fever, 101.4°\",Kitchen PC"), "csv quoting: $csv")
+        check(csv.contains(",'=Cough drops,"), "no formulas in csv")
+        val html = MedExport.html(h, o, MedExport.rows(h, o, now), now)
+        check(html.contains("Medications given — Leo") && html.contains("Nov 1 – Nov 9, 2026") && !html.contains("<th>Person</th>"), "html")
+        eq(MedExport.fileName(h, o), "homeboard-medications-leo-2026-11-01-to-2026-11-09", "file name")
+    }
+
     private fun propstat(path: String, status: String) = "<d:multistatus xmlns:d=\"DAV:\" xmlns:ic=\"http://apple.com/ns/ical/\"><d:response><d:href>$path</d:href>" +
         "<d:propstat><d:prop><ic:calendar-color/></d:prop><d:status>HTTP/1.1 $status</d:status></d:propstat></d:response></d:multistatus>"
 
@@ -292,9 +321,9 @@ END:VCALENDAR
         eq(back.groceryHistory["milk"]?.store, "Aldi", "last store remembered")
         eq(House.fromJson(House.fromJson("{\"members\": []}").toJson()).stores, emptyList<Store>(), "older files without stores still load")
         eq(back.extra["futureThing"], listOf(1L, 2L), "unknown keys kept")
-        val old = h.withLog("m1", LocalDate.now().minusDays(90), "08:00", DoseLog(DoseState.TAKEN, LocalDateTime.now(), null, null))
+        val old = h.withLog("m1", LocalDate.now().minusDays(400), "08:00", DoseLog(DoseState.TAKEN, LocalDateTime.now(), null, null))
             .withLog("m1", LocalDate.now(), "21:00", null)
-        check(old.log.keys.none { it.contains(LocalDate.now().minusDays(90).toString()) }, "old log entries pruned")
+        check(old.log.keys.none { it.contains(LocalDate.now().minusDays(400).toString()) }, "entries over a year old pruned")
     }
 
     fun doses() {
@@ -595,10 +624,10 @@ END:VCALENDAR
         eq(AsNeeded.limitsText(PrnMed("x", "X", listOf(PrnAmount(null)), 1440, null)), "Once a day", "once a day")
         eq(AsNeeded.limitsText(zyr), null, "no limits label")
         eq(AsNeeded.waitText(90), "1 hr 30 min", "wait text")
-        val h = House(prnMeds = listOf(tylenol, ibu), prnLog = log).withPrnDose(d("old", ibu, "jon", LocalDateTime.now().minusDays(61)))
+        val h = House(prnMeds = listOf(tylenol, ibu), prnLog = log).withPrnDose(d("old", ibu, "jon", LocalDateTime.now().minusDays(367)))
         val back = House.fromJson(h.toJson())
         eq(back.prnMeds, h.prnMeds, "medicines round trip")
-        check(back.prnLog.none { it.id == "old" } && back.prnLog.size == 4, "doses over 60 days old dropped")
+        check(back.prnLog.none { it.id == "old" } && back.prnLog.size == 4, "doses over a year old dropped")
         eq(House.fromJson(House(prnLog = log).toJson()).prnLog, log.sortedByDescending { it.at }, "doses round trip, newest first")
         eq(House.fromJson(House(prnLog = log).withPrnDose(log[0], remove = true).toJson()).prnLog.any { it.id == "1" }, false, "remove a dose")
     }

@@ -158,8 +158,8 @@ data class House(
         val k = logKey(medId, day, slot)
         val newLog = log.toMutableMap()
         if (entry == null) newLog.remove(k) else newLog[k] = entry
-        // Keep the file small: drop entries older than 60 days.
-        val cutoff = LocalDate.now().minusDays(60).toString()
+        // Keep the file small: drop entries older than a year (exports reach back that far).
+        val cutoff = LocalDate.now().minusDays(MedExport.KEEP_DAYS).toString()
         return copy(log = newLog.filterKeys { it.split("|").getOrNull(1).orEmpty() >= cutoff })
     }
 

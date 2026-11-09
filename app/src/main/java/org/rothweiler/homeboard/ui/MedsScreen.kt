@@ -42,10 +42,12 @@ private val WEEK = listOf(7 to "Sun", 1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "
 private fun daysSummary(days: Set<Int>) =
     if (days.size == 7) "Every day" else WEEK.filter { it.first in days }.joinToString(", ") { it.second }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MedsScreen(vm: HomeViewModel, wide: Boolean) {
     var editing by remember { mutableStateOf<Med?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
     // As-needed dialogs. The pair's flag just means "open"; the medicine may be null (none chosen / new).
     var giving by remember { mutableStateOf<Pair<PrnMed?, Boolean>?>(null) }
     var editDose by remember { mutableStateOf<PrnDose?>(null) }
@@ -101,11 +103,16 @@ fun MedsScreen(vm: HomeViewModel, wide: Boolean) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        ScreenTitle("Medications") {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PlainButton("+ Give an as-needed dose", color = HB.meds) { giving = null to true }
-                PrimaryButton("+ Add medication") { adding = true }
-            }
+        val buttons: @Composable () -> Unit = {
+            PlainButton("Export…", color = HB.meds) { exporting = true }
+            PlainButton("+ Give an as-needed dose", color = HB.meds) { giving = null to true }
+            PrimaryButton("+ Add medication") { adding = true }
+        }
+        // On a phone the buttons go on their own row(s) under the title.
+        if (wide) ScreenTitle("Medications") { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons() } }
+        else {
+            ScreenTitle("Medications")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
         }
         val prn: @Composable () -> Unit = { PrnCard(vm, onGive = { giving = it to true }, onEditMed = { editPrn = it to true }) }
         val prnLog: @Composable () -> Unit = { PrnLogCard(vm) { editDose = it } }
@@ -116,6 +123,7 @@ fun MedsScreen(vm: HomeViewModel, wide: Boolean) {
             todayCard(); prn(); prnLog(); schedule(); history()
         }
     }
+    if (exporting) MedExportDialog(vm) { exporting = false }
     giving?.let { (m, _) -> GiveDoseDialog(vm, m, null) { giving = null } }
     editDose?.let { d -> GiveDoseDialog(vm, null, d) { editDose = null } }
     editPrn?.let { (m, _) -> PrnMedDialog(vm, m) { editPrn = null } }

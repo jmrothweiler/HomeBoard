@@ -5,6 +5,7 @@ import { dosesForDay, memberById, newId, type Med } from '../core/house'
 import { Btn, C, Chip, Dialog, DoseRow, Empty, MemberTag, Section, Switch, slot } from './common'
 import type { PrnDose, PrnMed } from '../core/asNeeded'
 import { GiveDoseDialog, PrnCard, PrnLogCard, PrnMedDialog } from './AsNeeded'
+import { MedExportDialog } from './MedExport'
 
 const WEEK: [number, string][] = [[7, 'Sun'], [1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat']]
 const daysSummary = (days: number[]) => (days.length === 7 ? 'Every day' : WEEK.filter(w => days.includes(w[0])).map(w => w[1]).join(', '))
@@ -13,6 +14,7 @@ export function MedsScreen() {
   const s = useApp()
   const [editing, setEditing] = useState<Med | null>(null)
   const [adding, setAdding] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [give, setGive] = useState<{ med: PrnMed | null; dose: PrnDose | null } | null>(null)
   const [prnMed, setPrnMed] = useState<PrnMed | null | 'new'>(null)
   const doses = dosesToday()
@@ -22,6 +24,7 @@ export function MedsScreen() {
     <>
       <div class="page-head">
         <h1>Medications</h1>
+        <Btn color={C.meds} onClick={() => setExporting(true)}>Export…</Btn>
         <Btn color={C.meds} onClick={() => setGive({ med: null, dose: null })}>+ Give an as-needed dose</Btn>
         <Btn kind="pri" color={C.meds} onClick={() => setAdding(true)}>+ Add medication</Btn>
       </div>
@@ -82,6 +85,7 @@ export function MedsScreen() {
       {give && <GiveDoseDialog med={give.med} dose={give.dose} onClose={() => setGive(null)} />}
       {prnMed && <PrnMedDialog med={prnMed === 'new' ? null : prnMed} onClose={() => setPrnMed(null)} />}
       {adding && <MedDialog med={null} onClose={() => setAdding(false)} />}
+      {exporting && <MedExportDialog onClose={() => setExporting(false)} />}
       {editing && <MedDialog med={editing} onClose={() => setEditing(null)} />}
     </>
   )
