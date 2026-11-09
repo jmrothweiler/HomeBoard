@@ -258,7 +258,7 @@ fun HomeBoardUi(vm: HomeViewModel, wall: Boolean, openRequest: MutableState<Stri
         val tabKey = mapOf(Screen.WEATHER to "weather", Screen.TODO to "todo", Screen.GROCERY to "shopping", Screen.MEALS to "meals", Screen.CHORES to "chores", Screen.BOARD to "board", Screen.MEDS to "meds")
         val shown = Screen.values().filter { s -> tabKey[s]?.let { vm.tabVisible(it) } ?: true }
         LaunchedEffect(shown) { if (screen !in shown) screen = Screen.TODAY }
-        val bottomTabs = shown.filter { it != Screen.SETTINGS }
+        val bottomTabs = shown   // on phones Settings is the last tab in the bottom bar
         val counts = mapOf(
             Screen.CHORES to vm.choresLeftToday(),
             Screen.TODO to vm.todos.count { !it.done },
@@ -273,13 +273,6 @@ fun HomeBoardUi(vm: HomeViewModel, wall: Boolean, openRequest: MutableState<Stri
                     Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (rail) 28.dp else 14.dp, vertical = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    if (!rail) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        // On phones Settings lives behind a gear so the bottom bar has room for the other tabs.
-                        androidx.compose.material3.IconButton(onClick = { screen = Screen.SETTINGS }, modifier = Modifier.size(44.dp)) {
-                            Icon(androidx.compose.ui.res.painterResource(Screen.SETTINGS.icon), "Settings", Modifier.size(28.dp),
-                                tint = if (screen == Screen.SETTINGS) HB.settings else HB.muted)
-                        }
-                    }
                     vm.problem?.let { ProblemBanner(it) { vm.refresh(force = true) } }
                     when (screen) {
                         Screen.TODAY -> TodayScreen(vm, wide, go = { screen = it }, openEvent = { openEvent = it }, addEvent = { addEventDay = it })
