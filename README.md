@@ -102,7 +102,8 @@ one-off), the time and a note such as a temperature. Pick the medicine first and
 for stay lit; pick the person first and only their medicines stay lit. Their dose is filled in for you when they
 have just one; someone set up for more than one dose picks it (**Other amount…** for anything different). Tap a chosen chip again to clear it. If the medicine has a wait or a daily limit,
 the Meds tab shows **OK now** or **Next OK 1:40 PM** for each one, and the dose dialog warns when a dose
-would be too soon. There are no alerts for these. The log keeps the last 60 days; tap a dose to fix or delete it.
+would be too soon. Today lists the doses given today, and keeps each person's latest dose of a medicine past midnight
+while it isn't OK to give again yet and for 8 hours after it becomes OK. There are no alerts for these. The log keeps the last 60 days; tap a dose to fix or delete it.
 HomeBoard only checks against the limits you enter, so copy them from the package label.
 
 ## The wall tablet

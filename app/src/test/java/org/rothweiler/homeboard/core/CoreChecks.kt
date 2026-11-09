@@ -535,6 +535,21 @@ END:VCALENDAR
         val zyr = PrnMed("zy", "Zyrtec", listOf(PrnAmount("5 mg", listOf("ava"))), waitMinutes = null, maxPerDay = null)
         fun d(id: String, m: PrnMed?, who: String?, at: LocalDateTime, name: String = m?.name ?: "?") =
             PrnDose(id, m?.id, name, m?.let { AsNeeded.doseFor(it, who)?.amount }, who, at, "Sara", null)
+        // Today's list keeps recent doses past midnight.
+        run {
+            val now = LocalDateTime.of(2026, 11, 9, 10, 0)
+            val y = now.toLocalDate().minusDays(1)
+            val l = listOf(
+                d("ty-late", tylenol, "leo", y.atTime(23, 0)),   // OK at 3 AM, stays until 11 AM
+                d("ty-early", tylenol, "leo", y.atTime(19, 0)),  // not the latest
+                d("ib", ibu, "jon", y.atTime(9, 0)),             // OK at 3 PM yesterday, gone at 11 PM
+                d("zy", zyr, "ava", y.atTime(20, 0)),            // no wait: 8 hours from the dose, gone at 4 AM
+                d("drops", null, "ava", now.minusHours(9), "Cough drops"), // today
+            )
+            eq(AsNeeded.forToday(listOf(tylenol, ibu, zyr), l, now).map { it.id }, listOf("drops", "ty-late"), "Today's list after midnight")
+            eq(AsNeeded.forToday(listOf(tylenol, ibu, zyr), l, now.withHour(2)).map { it.id }, listOf("drops", "ty-late", "zy"), "not OK yet / just OK")
+            eq(AsNeeded.forToday(listOf(tylenol, ibu, zyr), l, now.withHour(11)).map { it.id }, listOf("drops"), "8 hours after OK it goes")
+        }
         // Per-person doses.
         eq(AsNeeded.doseFor(tylenol, "ava")?.amount, "7.5 mL", "Ava's dose")
         eq(AsNeeded.doseFor(tylenol, "jon"), null, "no dose for Jon")

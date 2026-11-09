@@ -127,6 +127,26 @@ object AsNeeded {
         m.maxPerDay?.takeIf { it > 0 }?.let { "max $it/day" },
     ).joinToString(" · ").ifEmpty { null }
 
+    /** How long a medicine stays on Today's list after it becomes OK to give again. */
+    const val SHOW_AFTER_OK_HOURS = 8L
+
+    /**
+     * The doses for Today's list, newest first: everything given today, plus each person's latest dose of a
+     * medicine while it isn't OK to give again yet, and for [SHOW_AFTER_OK_HOURS] after it becomes OK
+     * (for a medicine without a wait, that's counted from the dose).
+     */
+    fun forToday(meds: List<PrnMed>, log: List<PrnDose>, now: LocalDateTime): List<PrnDose> {
+        val today = now.toLocalDate()
+        val latest = log.groupBy { (it.medId ?: it.name.lowercase()) to it.memberId }.values.map { l -> l.maxBy { it.at } }.map { it.id }.toSet()
+        return log.filter { d ->
+            if (d.at.toLocalDate() == today) return@filter true
+            if (d.id !in latest || d.at.isAfter(now)) return@filter false
+            val m = meds.firstOrNull { matches(d, it) }
+            val okAt = m?.let { status(it, d.memberId, log, now).nextOk } ?: d.at
+            now.isBefore(maxOf(okAt, d.at).plusHours(SHOW_AFTER_OK_HOURS))
+        }.sortedByDescending { it.at }
+    }
+
     /** The log without doses older than [KEEP_DAYS], newest first. */
     fun pruned(log: List<PrnDose>, now: LocalDateTime): List<PrnDose> =
         log.filter { it.at.isAfter(now.minusDays(KEEP_DAYS)) }.sortedByDescending { it.at }

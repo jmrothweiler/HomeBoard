@@ -13,7 +13,7 @@ import { RecipePhoto } from './Meals'
 import { BoardPreview } from './Board'
 import { TodayWeatherCard } from './Weather'
 import { GiveDoseDialog, PrnDoseRow } from './AsNeeded'
-import type { PrnDose, PrnMed } from '../core/asNeeded'
+import { prnForToday, type PrnDose, type PrnMed } from '../core/asNeeded'
 import { ymd } from '../core/dates'
 
 export function TodayScreen({ go }: { go: (s: Screen) => void }) {
@@ -31,7 +31,7 @@ export function TodayScreen({ go }: { go: (s: Screen) => void }) {
   const [open, setOpen] = useState<CalEvent | null>(null)
   const [adding, setAdding] = useState(false)
   const [give, setGive] = useState<{ med: PrnMed | null; dose: PrnDose | null } | null>(null)
-  const prnToday = s.house.prnLog.filter(d => ymd(d.at) === t)
+  const prnToday = prnForToday(s.house.prnMeds, s.house.prnLog, s.now)
   const alert = currentTrashAlert()
 
   const left = (
@@ -85,7 +85,7 @@ export function TodayScreen({ go }: { go: (s: Screen) => void }) {
           <Link color={C.meds} onClick={() => setGive({ med: null, dose: null })}>+ Give</Link><Link color={C.meds} onClick={() => go('meds')}>All</Link></span>}>
           {doses.map(d => <DoseRow key={d.med.id + d.slot} d={d} onTake={() => logDose(d, 'taken')} onUndo={() => logDose(d, null)} />)}
           {prnToday.length > 0 && <>
-            <div class="label" style={{ '--c': C.meds }}>As needed today</div>
+            <div class="label" style={{ '--c': C.meds }}>As needed</div>
             {prnToday.map(d => <PrnDoseRow key={d.id} d={d} compact onClick={() => setGive({ med: null, dose: d })} />)}
           </>}
           {!doses.length && !prnToday.length && <Empty>No medications today.</Empty>}

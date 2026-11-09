@@ -77,7 +77,13 @@ fun PrnDoseRow(vm: HomeViewModel, d: PrnDose, compact: Boolean, onClick: () -> U
     val status = m?.let { AsNeeded.status(it, d.memberId, vm.house.prnLog, now) }
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClick = onClick).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(if (compact) fmtTime(d.at.toLocalTime()) else prnWhen(d.at, now).replaceFirstChar { it.uppercase() }.let { if (it.first().isDigit()) "Today $it" else it },
+        // Compact (Today): just the time, with the day above it for a dose from before today.
+        val dayWord = when (d.at.toLocalDate()) {
+            now.toLocalDate() -> null
+            now.toLocalDate().minusDays(1) -> "Yesterday"
+            else -> fmtDate(d.at.toLocalDate(), "EEE")
+        }
+        Text(if (compact) (dayWord?.let { "$it\n" } ?: "") + fmtTime(d.at.toLocalTime()) else prnWhen(d.at, now).replaceFirstChar { it.uppercase() }.let { if (it.first().isDigit()) "Today $it" else it },
             fontWeight = if (compact) FontWeight.Bold else FontWeight.Normal, color = if (compact) HB.text else HB.muted, fontSize = 16.sp,
             modifier = Modifier.width(if (compact) 84.dp else 110.dp))
         Column(Modifier.weight(1f)) {

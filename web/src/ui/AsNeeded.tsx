@@ -33,7 +33,11 @@ export function PrnDoseRow({ d, onClick, showBy = true, compact = false }: { d: 
   const m = medOf(d)
   const status = m ? prnStatus(m, d.memberId, s.house.prnLog, s.now) : null
   const latest = status?.last?.id === d.id
-  const when = compact ? clock(d.at) : whenText(d.at, s.now).replace(/^yesterday/, 'Yesterday').replace(/^(\d)/, 'Today $1')
+  // Compact (Today): just the time, with the day above it for a dose from before today.
+  const before = compact && ymd(d.at) !== ymd(s.now)
+  const day = before ? (ymd(d.at) === ymd(new Date(s.now.getFullYear(), s.now.getMonth(), s.now.getDate() - 1)) ? 'Yesterday' : d.at.toLocaleDateString(undefined, { weekday: 'short' })) : null
+  const when = compact ? <>{day && <small style={{ display: 'block', fontWeight: 600, color: 'var(--muted)', fontSize: '.78rem' }}>{day}</small>}{clock(d.at)}</>
+    : whenText(d.at, s.now).replace(/^yesterday/, 'Yesterday').replace(/^(\d)/, 'Today $1')
   return (
     <div class="row click" style={{ minHeight: '2.9rem' }} onClick={onClick}>
       <span style={{ width: compact ? '5.3rem' : '8.5rem', flex: 'none', fontWeight: compact ? 700 : 400, color: compact ? undefined : 'var(--muted)' }}>{when}</span>

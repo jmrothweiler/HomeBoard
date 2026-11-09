@@ -64,6 +64,33 @@ export function personFor(m: PrnMed, log: PrnDose[]): string | null {
   return best?.memberId ?? null
 }
 
+/** How long a medicine stays on Today's list after it becomes OK to give again. */
+export const SHOW_AFTER_OK_HOURS = 8
+
+/**
+ * The doses for Today's list, newest first: everything given today, plus each person's latest dose of a
+ * medicine while it isn't OK to give again yet, and for SHOW_AFTER_OK_HOURS after it becomes OK
+ * (for a medicine without a wait, that's counted from the dose).
+ */
+export function prnForToday(meds: PrnMed[], log: PrnDose[], now: Date): PrnDose[] {
+  const sameDay = (a: Date) => a.getFullYear() === now.getFullYear() && a.getMonth() === now.getMonth() && a.getDate() === now.getDate()
+  const latest = new Map<string, PrnDose>()
+  for (const d of log) {
+    const k = (d.medId ?? d.name.toLowerCase()) + '|' + (d.memberId ?? '')
+    const cur = latest.get(k)
+    if (!cur || d.at > cur.at) latest.set(k, d)
+  }
+  const latestIds = new Set([...latest.values()].map(d => d.id))
+  return log.filter(d => {
+    if (sameDay(d.at)) return true
+    if (!latestIds.has(d.id) || d.at > now) return false
+    const m = meds.find(x => matches(d, x))
+    const okAt = (m && prnStatus(m, d.memberId, log, now).nextOk) || d.at
+    const from = okAt > d.at ? okAt : d.at
+    return now.getTime() < from.getTime() + SHOW_AFTER_OK_HOURS * 3600000
+  }).sort((a, b) => b.at.getTime() - a.at.getTime())
+}
+
 export function prnStatus(m: PrnMed, memberId: string | null, log: PrnDose[], now: Date, excludeId: string | null = null): PrnStatus {
   const mine = log.filter(d => matches(d, m) && d.memberId === memberId && d.id !== excludeId && d.at <= now)
   let last: PrnDose | null = null

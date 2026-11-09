@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canGive, doseFor, dosesFor, limitsText, personFor, prnMedsIn, prnMedsOut, prnStatus, prnWarning, waitText, type PrnDose, type PrnMed } from '../src/core/asNeeded'
+import { prnForToday, canGive, doseFor, dosesFor, limitsText, personFor, prnMedsIn, prnMedsOut, prnStatus, prnWarning, waitText, type PrnDose, type PrnMed } from '../src/core/asNeeded'
 import { emptyHouse, houseFromJson, houseToJson, withPrnDose } from '../src/core/house'
 
 // Same cases as the Android app's checks.
@@ -14,6 +14,17 @@ const d = (id: string, m: PrnMed | null, who: string | null, when: Date, name = 
 const log = [d('1', tylenol, 'leo', at(9, 40)), d('2', ibu, 'jon', at(7, 5)), d('3', ibu, 'sara', plusH(t, -48)), d('4', null, 'leo', plusH(t, -24), "children's tylenol")]
 
 describe('as-needed medicines', () => {
+  it("keeps recent doses on Today's list past midnight", () => {
+    const now = new Date(2026, 10, 9, 10, 0)
+    const y = (h: number) => new Date(2026, 10, 8, h, 0)
+    const l = [d('ty-late', tylenol, 'leo', y(23)), d('ty-early', tylenol, 'leo', y(19)), d('ib', ibu, 'jon', y(9)), d('zy', zyr, 'ava', y(20)),
+      d('drops', null, 'ava', new Date(2026, 10, 9, 1, 0), 'Cough drops')]
+    const ids = (n: Date) => prnForToday([tylenol, ibu, zyr], l, n).map(x => x.id)
+    expect(ids(now)).toEqual(['drops', 'ty-late'])
+    expect(ids(new Date(2026, 10, 9, 2, 0))).toEqual(['drops', 'ty-late', 'zy'])
+    expect(ids(new Date(2026, 10, 9, 11, 0))).toEqual(['drops'])
+  })
+
   it('has a dose per person', () => {
     expect(doseFor(tylenol, 'ava')?.amount).toBe('7.5 mL')
     expect(doseFor(tylenol, 'jon')).toBe(null)
