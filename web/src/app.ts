@@ -13,7 +13,7 @@ import {
   storeByName, trashAlert, upsert, withChoreDone, withLog, type Chore, type ChoreTask, type Dose, type DoseState,
   type House, type Med, type Member, type Store, type TrashPlan, type BoardInfo,
 } from './core/house'
-import { Cookbook, Ingredients, type Ingredient, type Recipe, type RecipeStub } from './core/cookbook'
+import { Cookbook, Ingredients, applyDraft, draftFrom, type Ingredient, type O, type Recipe, type RecipeDraft, type RecipeStub } from './core/cookbook'
 import { emptyBoard, applyOp, newBoardId, drawBoard, BOARD_ASPECT, type Board, type BoardOp } from './core/board'
 import { BoardStore, HouseStore } from './core/stores'
 import { dominantColor } from './core/color'
@@ -568,13 +568,43 @@ export async function loadRecipes(force = false) {
   try { set({ recipes: await cookbook.list(), cookbookProblem: null }) } catch (e) { set({ cookbookProblem: (e as Error).message }) } finally { set({ recipesLoaded: true }) }
 }
 
-export const recipeImage = (id: string, full = false) => cookbook.imageUrl(id, full)
+// Bumped when a recipe is saved, so a changed picture shows without waiting for the browser's cache.
+const imageVersion: Record<string, number> = {}
+export const recipeImage = (id: string, full = false) => cookbook.imageUrl(id, full) + (imageVersion[id] ? `&v=${imageVersion[id]}` : '')
 
 export async function recipe(id: string): Promise<Recipe> {
   if (state.recipeCache[id]) return state.recipeCache[id]
   const r = await cookbook.recipe(id)
   set({ recipeCache: { ...state.recipeCache, [id]: r } })
   return r
+}
+
+/** A recipe as Cookbook stores it, plus the editor's view of it. */
+export async function recipeForEditing(id: string): Promise<{ raw: O; draft: RecipeDraft }> {
+  const raw = await cookbook.raw(id)
+  return { raw, draft: draftFrom(raw) }
+}
+
+/** Saves a new recipe (id null) or changes to one, in Nextcloud Cookbook. Returns its id, or null if it failed. */
+export async function saveRecipe(id: string | null, raw: O | null, draft: RecipeDraft): Promise<string | null> {
+  try {
+    const newId = await cookbook.save(id, applyDraft(raw ?? {}, draft))
+    imageVersion[newId] = Date.now()
+    const cache = { ...state.recipeCache }
+    delete cache[id ?? newId]
+    set({ recipeCache: cache, recipes: await cookbook.list() })
+    toast(id ? 'Recipe saved' : 'Recipe added to your cookbook')
+    return newId
+  } catch (e) { toast((e as Error).message); return null }
+}
+
+export function deleteRecipe(id: string) {
+  return act('Recipe deleted', async () => {
+    await cookbook.delete(id)
+    const cache = { ...state.recipeCache }
+    delete cache[id]
+    set({ recipeCache: cache, recipes: await cookbook.list() })
+  })
 }
 
 export async function importRecipe(url: string): Promise<string | null> {

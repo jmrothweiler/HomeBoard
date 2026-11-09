@@ -190,7 +190,7 @@ export class FakeNextcloud {
   cookbook(method, p, query, text) {
     const json = (code, v) => ({ code, headers: { 'content-type': 'application/json' }, body: Buffer.from(JSON.stringify(v)) })
     if (p === '/recipes' && method === 'GET') {
-      return json(200, Array.from(this.recipes.values()).map(x => ({ recipe_id: x.id, name: x.name, keywords: (x.keywords || []).join(','), category: x.recipeCategory })))
+      return json(200, Array.from(this.recipes.values()).map(x => ({ recipe_id: x.id, name: x.name, keywords: [].concat(x.keywords || []).join(','), category: x.recipeCategory })))
     }
     let m = /^\/recipes\/(\w+)\/image$/.exec(p)
     if (m && this.recipes.has(m[1])) {
@@ -200,6 +200,15 @@ export class FakeNextcloud {
     }
     m = /^\/recipes\/(\w+)$/.exec(p)
     if (m && method === 'GET') return this.recipes.has(m[1]) ? json(200, this.recipes.get(m[1])) : json(404, { msg: 'Not found' })
+    if (p === '/recipes' && method === 'POST') {
+      const o = JSON.parse(text)
+      if ([...this.recipes.values()].some(x => x.name === o.name)) return json(409, { msg: 'Another recipe with that name already exists' })
+      const id = String(200 + this.recipes.size)
+      this.recipes.set(id, { ...o, id })
+      return json(200, Number(id))
+    }
+    if (m && method === 'PUT' && this.recipes.has(m[1])) { this.recipes.set(m[1], { ...JSON.parse(text), id: m[1] }); return json(200, Number(m[1])) }
+    if (m && method === 'DELETE') { const had = this.recipes.delete(m[1]); return had ? json(200, 'Recipe deleted') : json(404, { msg: 'Not found' }) }
     if (p === '/import' && method === 'POST') {
       const id = String(100 + this.recipes.size)
       const url = JSON.parse(text).url

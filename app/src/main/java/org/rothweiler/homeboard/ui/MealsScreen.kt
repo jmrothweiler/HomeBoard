@@ -115,6 +115,7 @@ fun MealsScreen(vm: HomeViewModel, wide: Boolean) {
     var dinner by remember { mutableStateOf<CalEvent?>(null) }
     var importing by remember { mutableStateOf(false) }
     var weekList by remember { mutableStateOf(false) }
+    var newRecipe by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.loadRecipes() }
 
@@ -128,7 +129,10 @@ fun MealsScreen(vm: HomeViewModel, wide: Boolean) {
                 Text(if (recipesMode) "Recipes" else "Dinners · ${fmtDate(ws, "MMM d")} – ${fmtDate(ws.plusDays(6), if (ws.month == ws.plusDays(6).month) "d" else "MMM d")}",
                     style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f).align(Alignment.CenterVertically).widthIn(min = 200.dp))
                 MealsToggle(recipesMode) { recipesMode = it }
-                if (recipesMode) MealButton("+ Add from website") { importing = true }
+                if (recipesMode) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { importing = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.heightIn(min = 52.dp)) { Text("+ Add from website", color = HB.meal) }
+                    MealButton("+ New recipe") { newRecipe = true }
+                }
                 else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = { vm.showMealsWeek(ws.minusDays(7)) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.heightIn(min = 52.dp)) { Text("‹", color = HB.text, fontSize = 20.sp) }
                     OutlinedButton(onClick = { vm.showMealsWeek(LocalDate.now()) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.heightIn(min = 52.dp)) { Text("This week", color = HB.text) }
@@ -154,6 +158,7 @@ fun MealsScreen(vm: HomeViewModel, wide: Boolean) {
         DinnerDialog(vm, e, onOpenRecipe = { rid -> dinner = null; openId = rid }, onClose = { dinner = null })
     }
     if (importing) ImportDialog(vm, onImported = { newId -> openId = newId }) { importing = false }
+    if (newRecipe) RecipeEditor(vm, null, onClose = { newRecipe = false }, onSaved = { newId -> recipesMode = true; openId = newId })
     if (weekList) WeekIngredientsDialog(vm) { weekList = false }
 }
 
@@ -406,18 +411,30 @@ private fun IngredientPicker(vm: HomeViewModel, items: List<Ingredient>, onAdded
 
 @Composable
 private fun RecipeDetail(vm: HomeViewModel, id: String, wide: Boolean, onBack: () -> Unit, onPlan: (RecipeStub) -> Unit) {
-    var recipe by remember(id) { mutableStateOf<Recipe?>(vm.recipeCache[id]) }
+    // recipeVersion changes when a recipe is saved, so an edited recipe reloads.
+    var recipe by remember(id, vm.recipeVersion) { mutableStateOf<Recipe?>(vm.recipeCache[id]) }
     var problem by remember(id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(id) {
+    var editing by remember { mutableStateOf(false) }
+    LaunchedEffect(id, vm.recipeVersion) {
         if (recipe == null) try { recipe = vm.recipe(id) } catch (e: Exception) { problem = e.message }
+    }
+    val actions: @Composable () -> Unit = {
+        recipe?.let { r ->
+            ConfirmButton("Delete") { vm.deleteRecipe(id) { onBack() } }
+            OutlinedButton(onClick = { editing = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.heightIn(min = 52.dp)) { Text("Edit", color = HB.text) }
+            MealButton("Plan this dinner") { onPlan(RecipeStub(r.id, r.name, r.category, r.keywords)) }
+        }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton(onClick = onBack, shape = RoundedCornerShape(14.dp), modifier = Modifier.heightIn(min = 52.dp)) { Text("‹ Recipes", color = HB.text) }
         Text(recipe?.name ?: vm.recipes.firstOrNull { it.id == id }?.name ?: "Recipe", style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         recipe?.minutes?.let { Text("⏱ $it min", color = HB.muted) }
-        recipe?.let { r -> MealButton("Plan this dinner") { onPlan(RecipeStub(r.id, r.name, r.category, r.keywords)) } }
+        if (wide) actions()
     }
+    // On a phone the buttons go on their own row.
+    if (!wide) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
+    if (editing) RecipeEditor(vm, id, onClose = { editing = false })
     problem?.let { Text(it, color = HB.bad) }
     val r = recipe ?: run { if (problem == null) CircularProgressIndicator(color = HB.meal); return }
     val parsed = remember(r) { r.ingredients.map { Ingredients.parse(it) } }

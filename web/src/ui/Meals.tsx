@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import {
-  addIngredients, chooseMealsCalendar, createMealsCalendar, dinnersOn, importRecipe, ingredientOnList, loadRecipes, mealsCal, recipe,
+  addIngredients, chooseMealsCalendar, createMealsCalendar, deleteRecipe, dinnersOn, importRecipe, ingredientOnList, loadRecipes, mealsCal, recipe,
   recipeImage, removeDinner, showMealsWeek, planDinner, useApp, weekIngredientsNeeded,
 } from '../app'
 import { addDays, dayOfMonth, dayShort, monthShort, shortDate, today, ymd, type LocalDate } from '../core/dates'
 import { hasEvents, type CalEvent } from '../core/dav'
 import { Ingredients, type Ingredient, type Recipe, type RecipeStub } from '../core/cookbook'
 import type { Store } from '../core/house'
-import { Btn, C, Dialog, Dot, Empty, Section, Seg, StoreIcon } from './common'
+import { Btn, C, Confirm, Dialog, Dot, Empty, Section, Seg, StoreIcon } from './common'
+import { RecipeEditor } from './RecipeEditor'
 
 export function RecipePhoto({ id, title, full = false, radius = 0, height }: { id: string | null; title: string; full?: boolean; radius?: number; height?: string }) {
   const [bad, setBad] = useState(false)
@@ -25,6 +26,7 @@ export function MealsScreen() {
   const [dinner, setDinner] = useState<CalEvent | null>(null)
   const [importing, setImporting] = useState(false)
   const [weekList, setWeekList] = useState(false)
+  const [newRecipe, setNewRecipe] = useState(false)
   useEffect(() => { loadRecipes() }, [])
 
   if (openId) return <>
@@ -40,7 +42,10 @@ export function MealsScreen() {
       <div class="page-head">
         <h1>{mode === 'recipes' ? 'Recipes' : `Dinners · ${monthShort(ws)} ${dayOfMonth(ws)} – ${ws.slice(0, 7) === we.slice(0, 7) ? '' : monthShort(we) + ' '}${dayOfMonth(we)}`}</h1>
         <Seg value={mode} options={[['plan', 'Dinner plan'], ['recipes', 'Recipes']]} onChange={setMode} />
-        {mode === 'recipes' ? <Btn kind="pri" color={C.meal} onClick={() => setImporting(true)}>+ Add from website</Btn> : <>
+        {mode === 'recipes' ? <>
+          <Btn color={C.meal} onClick={() => setImporting(true)}>+ Add from website</Btn>
+          <Btn kind="pri" color={C.meal} onClick={() => setNewRecipe(true)}>+ New recipe</Btn>
+        </> : <>
           <Btn onClick={() => showMealsWeek(addDays(ws, -7))} title="Previous week">‹</Btn>
           <Btn onClick={() => showMealsWeek(today())}>This week</Btn>
           <Btn onClick={() => showMealsWeek(addDays(ws, 7))} title="Next week">›</Btn>
@@ -69,6 +74,7 @@ export function MealsScreen() {
           )}
         </>}
       {plan && <PlanDinner day={plan.day} preset={plan.preset} onClose={() => setPlan(null)} />}
+      {newRecipe && <RecipeEditor id={null} onClose={() => setNewRecipe(false)} onSaved={rid => { setMode('recipes'); setOpenId(rid) }} />}
       {dinner && <DinnerDialog e={dinner} onOpenRecipe={id => { setDinner(null); setOpenId(id) }} onClose={() => setDinner(null)} />}
       {importing && <ImportDialog onImported={id => setOpenId(id)} onClose={() => setImporting(false)} />}
       {weekList && <WeekIngredients onClose={() => setWeekList(false)} />}
@@ -242,8 +248,10 @@ function IngredientPicker({ items, onAdded }: { items: Ingredient[]; onAdded?: (
 function RecipeDetail({ id, onBack, onPlan }: { id: string; onBack: () => void; onPlan: (r: RecipeStub) => void }) {
   const s = useApp()
   const [problem, setProblem] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const r: Recipe | undefined = s.recipeCache[id]
-  useEffect(() => { if (!r) recipe(id).catch(e => setProblem((e as Error).message)) }, [id])
+  useEffect(() => { if (!r) recipe(id).catch(e => setProblem((e as Error).message)) }, [id, r])
   const parsed = useMemo(() => (r ? r.ingredients.map(Ingredients.parse) : []), [r])
   return (
     <>
@@ -251,8 +259,13 @@ function RecipeDetail({ id, onBack, onPlan }: { id: string; onBack: () => void; 
         <Btn onClick={onBack}>‹ Recipes</Btn>
         <h1>{r?.name ?? s.recipes.find(x => x.id === id)?.name ?? 'Recipe'}</h1>
         {r?.minutes && <span style={{ color: 'var(--muted)' }}>⏱ {r.minutes} min</span>}
+        {r && <Btn kind="danger" onClick={() => setConfirmDelete(true)}>Delete</Btn>}
+        {r && <Btn onClick={() => setEditing(true)}>Edit</Btn>}
         {r && <Btn kind="pri" color={C.meal} onClick={() => onPlan({ id: r.id, name: r.name, category: r.category, keywords: r.keywords })}>Plan this dinner</Btn>}
       </div>
+      {editing && <RecipeEditor id={id} onClose={() => setEditing(false)} />}
+      {confirmDelete && r && <Confirm title={`Delete ${r.name}?`} text="It will be removed from Nextcloud Cookbook. Dinners already planned keep their name." ok="Delete"
+        onOk={async () => { setConfirmDelete(false); await deleteRecipe(id); onBack() }} onClose={() => setConfirmDelete(false)} />}
       {problem && <p style={{ color: 'var(--bad)' }}>{problem}</p>}
       {!r ? !problem && <Empty>Loading…</Empty> : (
         <div class="grid2" style={{ '--cols': '1fr 1fr' }}>

@@ -383,3 +383,9 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 
 /* New event: the repeat options */
 .repeatbox { border: 1px solid var(--line); border-radius: 14px; padding: .7rem .8rem; display: flex; flex-direction: column; gap: .55rem; }
+
+/* Recipe editor: fields side by side, one column on phones */
+.formgrid { display: grid; gap: .6rem; }
+.formgrid.two { grid-template-columns: 1fr 1fr; }
+.formgrid.three { grid-template-columns: 1fr 1fr 1fr; }
+@media (max-width: 640px) { .formgrid.two { grid-template-columns: 1fr; } }

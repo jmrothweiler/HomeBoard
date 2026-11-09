@@ -6,7 +6,7 @@ import {
   binsOn, choreKey, choresForDay, dosesForDay, emptyHouse, emptyTrash, houseFromJson, houseToJson, nextPickup,
   occurrencesBefore, occursOn, starsThisWeek, trashAlert, withChoreDone, withLog, type Chore, type House, type TrashPlan,
 } from '../src/core/house'
-import { Ingredients, parseRecipe, parseRecipeList } from '../src/core/cookbook'
+import { Cookbook, Ingredients, applyDraft, draftFrom, parseRecipe, parseRecipeList } from '../src/core/cookbook'
 import { applyOp, boardFromJson, boardToJson, hitStrokes, simplify, type Stroke } from '../src/core/board'
 import { dominantColor } from '../src/core/color'
 import { BoardStore, HouseStore } from '../src/core/stores'
@@ -286,5 +286,29 @@ describe('store icons', () => {
     expect(dominantColor(px(Array(50).fill(0)))).toBe(null)
     expect(dominantColor(px(Array(50).fill(0xFF202020)))).toBe('#202020')
     expect(dominantColor(px(Array.from({ length: 400 }, (_, i) => (i < 300 ? 0 : 0xFF0071CE))))).toBe('#0071ce')
+  })
+})
+
+describe('recipe editing', () => {
+  it('adds, changes and deletes a recipe, keeping fields it does not edit', async () => {
+    const fake = new FakeNextcloud()
+    const cb = new Cookbook(fakeHttp(fake), '/nc')
+    const d = { name: 'Chicken tacos', description: 'Weeknight tacos', category: 'Dinner', keywords: 'tacos, kid favorite', servings: '4',
+      prepMinutes: 10, cookMinutes: 25, ingredients: ['1 lb chicken thighs', ' 8 tortillas ', ''], steps: ['Season.', 'Cook 20 minutes.'], image: '', url: '' }
+    const id = await cb.save(null, applyDraft({}, d))
+    expect(id).toBeTruthy()
+    const raw = await cb.raw(id)
+    expect(raw.recipeIngredient).toEqual(['1 lb chicken thighs', '8 tortillas'])
+    expect([raw.prepTime, raw.cookTime, raw.totalTime, raw.keywords, raw.recipeYield]).toEqual(['PT0H10M0S', 'PT0H25M0S', 'PT0H35M0S', 'tacos,kid favorite', 4])
+    const back = draftFrom(raw)
+    expect([back.prepMinutes, back.cookMinutes, back.keywords, back.servings, back.steps.length]).toEqual([10, 25, 'tacos, kid favorite', '4', 2])
+    expect((await cb.recipe(id)).minutes).toBe(35)
+    fake.recipes.set(id, { ...fake.recipes.get(id), nutrition: { calories: '400' } })
+    await cb.save(id, applyDraft(await cb.raw(id), { ...back, name: 'Salsa chicken tacos', prepMinutes: null }))
+    const after = await cb.raw(id)
+    expect([after.name, after.prepTime, (after.nutrition as any).calories]).toEqual(['Salsa chicken tacos', '', '400'])
+    await expect(cb.save(null, applyDraft({}, { ...d, name: 'Salsa chicken tacos' }))).rejects.toThrow('already a recipe with that name')
+    await cb.delete(id)
+    expect((await cb.list()).some(r => r.id === id)).toBe(false)
   })
 })

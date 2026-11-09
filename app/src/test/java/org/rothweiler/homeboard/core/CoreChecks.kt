@@ -504,6 +504,16 @@ END:VCALENDAR
         eq(r.steps, listOf("Season.", "Cook.", "Serve."), "steps of all shapes")
         eq(r.minutes, 25, "total time"); eq(r.servings, "4", "servings"); eq(r.ingredients.size, 2, "ingredients")
         eq(Cookbook.parseRecipe("1", """{"name":"x","prepTime":"PT10M","cookTime":"PT1H"}""").minutes, 70, "no total time: prep + cook")
+        // Editing: the fields round-trip, and anything the editor doesn't know about is kept.
+        val d = RecipeDraft("Chicken tacos", "Weeknight tacos", "Dinner", "tacos, kid favorite", "4", 10, 25,
+            listOf("1 lb chicken thighs", " 8 tortillas ", ""), listOf("Season.", "Cook 20 minutes."), "", "")
+        val o = Cookbook.applyDraft(mapOf("nutrition" to mapOf("calories" to "400"), "image" to "/apps/cookbook/x.jpg"), d)
+        eq(listOf(o["prepTime"], o["cookTime"], o["totalTime"], o["keywords"], o["recipeYield"]), listOf("PT0H10M0S", "PT0H25M0S", "PT0H35M0S", "tacos,kid favorite", 4), "saved fields")
+        eq(o["recipeIngredient"], listOf("1 lb chicken thighs", "8 tortillas"), "blank lines dropped")
+        eq((o["nutrition"] as Map<*, *>)["calories"], "400", "other fields kept")
+        val back = Cookbook.draftFrom(Json.parse(Json.write(o, "")).obj())
+        eq(listOf(back.prepMinutes, back.cookMinutes, back.keywords, back.servings, back.steps.size, back.image), listOf(10, 25, "tacos, kid favorite", "4", 2, ""), "draft back")
+        eq(Cookbook.parseRecipe("1", Json.write(Cookbook.applyDraft(o, d.copy(prepMinutes = null)), "")).minutes, 25, "cleared prep time")
     }
 
     fun ingredients() {

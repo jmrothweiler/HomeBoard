@@ -2,6 +2,13 @@ package org.rothweiler.homeboard.core
 
 /* Client for the Nextcloud Cookbook app (apps/cookbook), plus ingredient parsing. */
 
+/** What the recipe editor works with. Times are minutes; ingredients and steps are one per line. */
+data class RecipeDraft(
+    val name: String, val description: String, val category: String, val keywords: String, val servings: String,
+    val prepMinutes: Int?, val cookMinutes: Int?, val ingredients: List<String>, val steps: List<String>,
+    val image: String, val url: String,
+)
+
 data class RecipeStub(val id: String, val name: String, val category: String?, val keywords: List<String>)
 
 data class Recipe(
@@ -36,6 +43,29 @@ class Cookbook(private val http: Http, baseUrl: String) {
 
     /** Small photo URL (needs the same sign-in). */
     fun imageUrl(id: String, full: Boolean = false) = "$api/recipes/${DavClient.enc(id)}/image?size=${if (full) "full" else "thumb"}"
+
+    /** The recipe as Cookbook stores it, for editing. */
+    fun raw(id: String): Map<String, Any?> = Json.parse(get("/recipes/${DavClient.enc(id)}", "loading a recipe")).obj()
+
+    /** Saves a recipe: a new one ([id] null) or changes to one. Returns its id. */
+    fun save(id: String?, recipe: Map<String, Any?>): String {
+        val body = if (id != null) recipe + ("id" to id) else recipe
+        val r = http.execute(if (id != null) "PUT" else "POST", if (id != null) "$api/recipes/${DavClient.enc(id)}" else "$api/recipes",
+            mapOf("Accept" to "application/json"), Json.write(body, ""), "application/json")
+        if (r.code == 409) throw DavException("There is already a recipe with that name.", 409)
+        if (r.code == 404) throw DavException(if (id != null) "That recipe is no longer in your cookbook." else "The Cookbook app isn't installed in Nextcloud.", 404)
+        if (r.code !in 200..299) {
+            val msg = runCatching { Json.parse(r.body).obj().str("msg") }.getOrNull()
+            throw DavException("Couldn't save the recipe${msg?.let { ": $it" } ?: "."}", r.code)
+        }
+        val v = runCatching { Json.parse(r.body) }.getOrNull()
+        return idString(v) ?: idString(v.obj()["id"]) ?: id ?: r.body.trim()
+    }
+
+    fun delete(id: String) {
+        val r = http.execute("DELETE", "$api/recipes/${DavClient.enc(id)}", mapOf("Accept" to "application/json"))
+        if (r.code != 404 && r.code !in 200..299) throw DavException("Couldn't delete the recipe (${r.code}).", r.code)
+    }
 
     /** Asks Cookbook to import a recipe from a website. Returns the new recipe's id. */
     fun import(url: String): String {
@@ -107,6 +137,38 @@ class Cookbook(private val http: Http, baseUrl: String) {
         }
 
         private fun isoMinutes(s: String): Int? = ICal.duration(s.trim())?.toMinutes()?.toInt()
+
+        private fun minutesIso(m: Int?) = if (m != null && m > 0) "PT${m / 60}H${m % 60}M0S" else ""
+
+        /** The editor's view of a recipe as Cookbook stores it. */
+        fun draftFrom(o: Map<String, Any?>): RecipeDraft {
+            val r = parseRecipe(idString(o["id"]) ?: "", Json.write(o, ""))
+            fun mins(k: String) = o.str(k)?.let(::isoMinutes)?.takeIf { it > 0 }
+            // Cookbook may hand back its own image path; only a web address is something to show and keep.
+            val img = o.str("image")?.takeIf { Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+            return RecipeDraft(o.str("name") ?: "", o.str("description") ?: "", r.category ?: "", r.keywords.joinToString(", "),
+                r.servings ?: "", mins("prepTime"), mins("cookTime"), r.ingredients, r.steps, img ?: "", r.url ?: "")
+        }
+
+        /** Puts the editor's fields into a Cookbook recipe, keeping anything else it has (nutrition, tools, dates). */
+        fun applyDraft(o: Map<String, Any?>, d: RecipeDraft): Map<String, Any?> {
+            val out = LinkedHashMap(o)
+            out["name"] = d.name.trim()
+            out["description"] = d.description.trim()
+            out["recipeCategory"] = d.category.trim()
+            out["keywords"] = d.keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(",")
+            out["recipeYield"] = d.servings.trim().toIntOrNull()?.takeIf { it > 0 } ?: 1
+            out["prepTime"] = minutesIso(d.prepMinutes)
+            out["cookTime"] = minutesIso(d.cookMinutes)
+            out["totalTime"] = minutesIso((d.prepMinutes ?: 0) + (d.cookMinutes ?: 0))
+            out["recipeIngredient"] = d.ingredients.map { it.trim() }.filter { it.isNotEmpty() }
+            out["recipeInstructions"] = d.steps.map { it.trim() }.filter { it.isNotEmpty() }
+            if (d.image.isNotBlank()) out["image"] = d.image.trim()
+            out["url"] = d.url.trim()
+            if (out["@context"] == null) out["@context"] = "http://schema.org"
+            if (out["@type"] == null) out["@type"] = "Recipe"
+            return out
+        }
     }
 }
 

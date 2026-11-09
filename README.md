@@ -104,6 +104,13 @@ weeks / months / years", ending never, on a date, or after a number of times. Re
 time zone, so they keep their local time when the clocks change. Change or delete a repeating event in the
 Nextcloud Calendar app.
 
+## Recipes
+
+Meals → **Recipes** → **+ New recipe**, or open a recipe and tap **Edit** or **Delete**. The editor has the name,
+description, category, keywords, servings, prep and cook time, ingredients and steps (one per line, so you can paste
+them in), a picture link and the recipe's website. Everything is saved in Nextcloud Cookbook; fields HomeBoard doesn't
+show (like nutrition) are kept as they are.
+
 ## As-needed medicines
 
 Tap **+ Give** on the Meds tab or the Today screen to record a dose: who, which medicine (or **Other…** for a

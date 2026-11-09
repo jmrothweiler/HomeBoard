@@ -614,7 +614,34 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun recipeImage(id: String, full: Boolean = false) = Repo.cookbook.imageUrl(id, full)
+    // Bumped when a recipe is saved, so a changed picture or recipe shows straight away.
+    private val imageVersion = mutableMapOf<String, Long>()
+    var recipeVersion by mutableStateOf(0)
+        private set
+
+    fun recipeImage(id: String, full: Boolean = false) = Repo.cookbook.imageUrl(id, full) + (imageVersion[id]?.let { "&v=$it" } ?: "")
+
+    /** A recipe as Cookbook stores it, plus the editor's view of it. */
+    suspend fun recipeForEditing(id: String): Pair<Map<String, Any?>, org.rothweiler.homeboard.core.RecipeDraft> =
+        Repo.io { Repo.cookbook.raw(id).let { it to org.rothweiler.homeboard.core.Cookbook.draftFrom(it) } }
+
+    /** Saves a new recipe ([id] null) or changes to one in Nextcloud Cookbook; [onDone] gets its id. */
+    fun saveRecipe(id: String?, raw: Map<String, Any?>?, draft: org.rothweiler.homeboard.core.RecipeDraft, onDone: (String) -> Unit) =
+        act(if (id != null) "Recipe saved" else "Recipe added to your cookbook") {
+            val newId = Repo.io { Repo.cookbook.save(id, org.rothweiler.homeboard.core.Cookbook.applyDraft(raw ?: emptyMap(), draft)) }
+            imageVersion[newId] = System.currentTimeMillis()
+            recipeCache.remove(newId)
+            recipes = Repo.io { Repo.cookbook.list() }
+            recipeVersion++
+            onDone(newId)
+        }
+
+    fun deleteRecipe(id: String, onDone: () -> Unit) = act("Recipe deleted") {
+        Repo.io { Repo.cookbook.delete(id) }
+        recipeCache.remove(id)
+        recipes = Repo.io { Repo.cookbook.list() }
+        onDone()
+    }
 
     suspend fun recipe(id: String): org.rothweiler.homeboard.core.Recipe {
         recipeCache[id]?.let { return it }

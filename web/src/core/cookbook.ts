@@ -8,7 +8,7 @@ export interface Recipe {
   servings: string | null; category: string | null; keywords: string[]; url: string | null
 }
 
-type O = Record<string, unknown>
+export type O = Record<string, unknown>
 const obj = (v: unknown): O => (v && typeof v === 'object' && !Array.isArray(v) ? v as O : {})
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const str = (o: O, k: string) => (typeof o[k] === 'string' ? o[k] as string : null)
@@ -34,6 +34,30 @@ export class Cookbook {
   async recipe(id: string): Promise<Recipe> { return parseRecipe(id, await this.get(`/recipes/${enc(id)}`, 'loading a recipe')) }
   imageUrl(id: string, full = false) { return `${this.api}/recipes/${enc(id)}/image?size=${full ? 'full' : 'thumb'}` }
 
+  /** The recipe as Cookbook stores it, for editing. */
+  async raw(id: string): Promise<O> { return obj(JSON.parse(await this.get(`/recipes/${enc(id)}`, 'loading a recipe'))) }
+
+  /** Saves a recipe: a new one (id null) or changes to one. Returns its id. */
+  async save(id: string | null, recipe: O): Promise<string> {
+    const r = await this.http.execute(id ? 'PUT' : 'POST', id ? `${this.api}/recipes/${enc(id)}` : `${this.api}/recipes`,
+      { Accept: 'application/json' }, JSON.stringify(id ? { ...recipe, id } : recipe), 'application/json')
+    if (r.code === 409) throw new DavError('There is already a recipe with that name.', 409)
+    if (r.code === 404) throw new DavError(id ? 'That recipe is no longer in your cookbook.' : "The Cookbook app isn't installed in Nextcloud.", 404)
+    if (r.code < 200 || r.code >= 300) {
+      let msg: string | null = null
+      try { msg = str(obj(JSON.parse(r.body)), 'msg') } catch { /* not JSON */ }
+      throw new DavError(`Couldn't save the recipe${msg ? ': ' + msg : '.'}`, r.code)
+    }
+    let v: unknown = null
+    try { v = JSON.parse(r.body) } catch { /* plain text */ }
+    return idString(v) ?? idString(obj(v).id) ?? id ?? r.body.trim()
+  }
+
+  async delete(id: string): Promise<void> {
+    const r = await this.http.execute('DELETE', `${this.api}/recipes/${enc(id)}`, { Accept: 'application/json' })
+    if (r.code !== 404 && (r.code < 200 || r.code >= 300)) throw new DavError(`Couldn't delete the recipe (${r.code}).`, r.code)
+  }
+
   /** Asks Cookbook to import a recipe from a website. Returns the new recipe's id. */
   async import(url: string): Promise<string> {
     const r = await this.http.execute('POST', `${this.api}/import`, { Accept: 'application/json' }, JSON.stringify({ url: url.trim() }), 'application/json')
@@ -48,6 +72,49 @@ export class Cookbook {
     try { o = obj(JSON.parse(r.body)) } catch { /* ignore */ }
     return idString(o.id ?? o.recipe_id) ?? ''
   }
+}
+
+/** What the recipe editor works with. Times are minutes; ingredients and steps are one per line. */
+export interface RecipeDraft {
+  name: string; description: string; category: string; keywords: string; servings: string
+  prepMinutes: number | null; cookMinutes: number | null; ingredients: string[]; steps: string[]
+  image: string; url: string
+}
+
+const minutesIso = (m: number | null) => (m && m > 0 ? `PT${Math.floor(m / 60)}H${m % 60}M0S` : '')
+
+/** The editor's view of a recipe as Cookbook stores it. */
+export function draftFrom(o: O): RecipeDraft {
+  const r = parseRecipe(idString(o.id) ?? '', JSON.stringify(o))
+  const mins = (k: string) => { const v = str(o, k); const n = v ? isoMinutes(v) : null; return n && n > 0 ? n : null }
+  const img = str(o, 'image')
+  return {
+    name: str(o, 'name') ?? '', description: str(o, 'description') ?? '', category: r.category ?? '', keywords: r.keywords.join(', '),
+    servings: r.servings ?? '', prepMinutes: mins('prepTime'), cookMinutes: mins('cookTime'), ingredients: r.ingredients, steps: r.steps,
+    // Cookbook may hand back its own image path; only a web address is something to show and keep.
+    image: img && /^https?:\/\//i.test(img) ? img : '', url: r.url ?? '',
+  }
+}
+
+/** Puts the editor's fields into a Cookbook recipe, keeping anything else it has (nutrition, tools, dates). */
+export function applyDraft(o: O, d: RecipeDraft): O {
+  const out: O = { ...o }
+  const yieldN = parseInt(d.servings, 10)
+  out.name = d.name.trim()
+  out.description = d.description.trim()
+  out.recipeCategory = d.category.trim()
+  out.keywords = d.keywords.split(',').map(k => k.trim()).filter(Boolean).join(',')
+  out.recipeYield = Number.isFinite(yieldN) && yieldN > 0 ? yieldN : 1
+  out.prepTime = minutesIso(d.prepMinutes)
+  out.cookTime = minutesIso(d.cookMinutes)
+  out.totalTime = minutesIso((d.prepMinutes ?? 0) + (d.cookMinutes ?? 0))
+  out.recipeIngredient = d.ingredients.map(x => x.trim()).filter(Boolean)
+  out.recipeInstructions = d.steps.map(x => x.trim()).filter(Boolean)
+  if (d.image.trim()) out.image = d.image.trim()
+  out.url = d.url.trim()
+  if (!out['@context']) out['@context'] = 'http://schema.org'
+  if (!out['@type']) out['@type'] = 'Recipe'
+  return out
 }
 
 export function parseRecipeList(json: string): RecipeStub[] {
