@@ -24,12 +24,21 @@ export interface Prefs {
   deviceName: string
   weatherCard: 'full' | 'compact'    // which weather card the Today screen shows
   phoneTabs: string[]                 // the 4 tabs in the bottom bar on a phone; the rest are under More
+  // Wall display photo screensaver: random photos from a Nextcloud folder ("" = all files) after the screen is idle
+  photoSaver: boolean
+  photoFolder: string | null
+  photoSubfolders: boolean
+  photoStartMin: number
+  photoEverySec: number
+  photoOverlay: boolean                // clock, next event and weather on top of the photos
+  photoFit: 'fill' | 'whole'           // fill crops; whole shows all of it on a blurred copy
 }
 
 const DEFAULTS: Prefs = {
   visibleCalendars: null, todoList: null, groceryList: null, mealsCalendar: null, houseFolder: 'HomeBoard',
   remindMembers: [], notify: false, push: false, pushTrash: true, wallMode: false, nightDim: true, nightStart: '22:00', nightEnd: '06:30',
   calendarWeek: false, monthFirstDay: 7, weekFirstDay: 7, displaySize: 'large', sizeV: 2, theme: 'system', deviceName: 'Web browser', weatherCard: 'full', phoneTabs: ['today', 'calendar', 'shopping', 'meds'],
+  photoSaver: false, photoFolder: null, photoSubfolders: true, photoStartMin: 3, photoEverySec: 20, photoOverlay: true, photoFit: 'fill',
 }
 
 const KEY = 'homeboard.prefs'

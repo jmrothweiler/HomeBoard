@@ -21,6 +21,7 @@ import type { Repeat } from './core/repeat'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
 import type { PrnDose, PrnMed } from './core/asNeeded'
 import { DEFAULT_WEATHER_PLACE, forecastUrl, geocodeUrl, parseForecast, parseGeocode, type Forecast, type WeatherPlace } from './core/weather'
+import { collectPhotos, folderName, listFolder, previewUrl, type FolderListing, type PhotoFile } from './core/photos'
 import { NC_PREFIX, fetchFavicon, getSession, http, imagePixels, loginPoll, loginStart, logout, pushKey, pushSubscribe, pushTest, pushUnsubscribe, toPng, whenSignedOut } from './net'
 
 export type ListKind = 'todo' | 'grocery'
@@ -68,6 +69,10 @@ export interface State {
   forecastFor: string | null      // "lat,lon" the forecast is for
   forecastAt: Date | null
   weatherProblem: string | null
+  // photo screensaver
+  photos: PhotoFile[]
+  photosProblem: string | null
+  photosLoading: boolean
 }
 
 const prefs0 = loadPrefs()
@@ -80,6 +85,7 @@ export const state: State = {
   recipes: [], recipesLoaded: false, cookbookProblem: null, recipeCache: {},
   mealsWeekStart: startOfWeek(today(), prefs0.weekFirstDay), mealEvents: [], todayDinners: [], boards: {},
   forecast: null, forecastFor: null, forecastAt: null, weatherProblem: null,
+  photos: [], photosProblem: null, photosLoading: false,
 }
 
 const listeners = new Set<() => void>()
@@ -925,4 +931,49 @@ export async function sendTestPush() {
     await pushTest(sub.endpoint)
     toast('Test sent — it should arrive in a few seconds.')
   } catch (e) { toast((e as Error).message) }
+}
+
+/* ---------------------------------------------------------------- photo screensaver */
+
+let photosKey: string | null = null
+let photosAt = 0
+
+/** Finds the photos in the chosen folder: at most once an hour, or at once when the folder changes. */
+export async function loadPhotos(force = false) {
+  const folder = state.prefs.photoFolder
+  if (folder == null) { set({ photos: [] }); return }
+  const sub = state.prefs.photoSubfolders
+  const key = `${folder}|${sub}`
+  if (state.photosLoading || (!force && key === photosKey && Date.now() - photosAt < 60 * 60000)) return
+  if (key !== photosKey) set({ photos: [] })
+  photosKey = key
+  set({ photosLoading: true })
+  try {
+    const photos = await collectPhotos(p => listFolder(dav, p), folder, sub)
+    photosAt = Date.now()
+    set({ photos, photosProblem: photos.length ? null : `No photos in ${folderName(folder)}.` })
+  } catch (e) {
+    photosAt = Date.now() - 55 * 60000   // try again in about 5 minutes
+    const code = (e as { code?: number }).code
+    set({ photosProblem: code === 404 ? `The folder ${folderName(folder)} wasn't found in Nextcloud.` : (e as Error).message })
+  } finally {
+    set({ photosLoading: false })
+  }
+}
+
+/** A folder's subfolders and photos, for the folder picker. */
+export const listPhotoFolder = (path: string): Promise<FolderListing> => listFolder(dav, path)
+
+/**
+ * Loads a photo sized for a w × h screen and returns an address the page can show: Nextcloud's preview, or the file
+ * itself if Nextcloud can't make one. Null if neither works in this browser.
+ */
+export async function loadPhoto(p: PhotoFile, w: number, h: number): Promise<string | null> {
+  const urls = [previewUrl(NC_PREFIX, p, w, h), await dav.fileUrl(p.path)].filter((u): u is string => !!u)
+  for (const url of urls) {
+    const img = new Image()
+    img.src = url
+    try { await img.decode(); return url } catch { /* try the next */ }
+  }
+  return null
 }

@@ -64,6 +64,55 @@ object Repo {
         }
     }
 
+    /**
+     * A photo for the screensaver, sized for a [w] × [h] screen: Nextcloud's preview when it can make one, otherwise
+     * the file itself, decoded at a reduced size. Null if neither works.
+     */
+    suspend fun photo(p: org.rothweiler.homeboard.core.PhotoFile, w: Int, h: Int): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        val d = runCatching { dav }.getOrNull() ?: return@withContext null
+        val urls = listOfNotNull(d.previewUrl(p, w, h), d.fileUrl(p.path))
+        for (url in urls) {
+            val bytes = runCatching { fetchBytes(url) }.getOrNull() ?: continue
+            val bmp = decodeSized(bytes, w, h) ?: continue
+            // Nextcloud's previews are already turned upright; a camera file may only say so in its EXIF data.
+            return@withContext if (url == urls.last() && p.type == "image/jpeg") upright(bmp, bytes) else bmp
+        }
+        null
+    }
+
+    private fun upright(bmp: android.graphics.Bitmap, bytes: ByteArray): android.graphics.Bitmap {
+        val deg = runCatching {
+            when (android.media.ExifInterface(bytes.inputStream()).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        }.getOrDefault(0f)
+        if (deg == 0f) return bmp
+        val m = android.graphics.Matrix().apply { postRotate(deg) }
+        return android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+    }
+
+    private fun fetchBytes(url: String): ByteArray? {
+        val p = prefs
+        val req = okhttp3.Request.Builder().url(url)
+            .header("Authorization", okhttp3.Credentials.basic(p.login ?: "", p.appPassword ?: "", Charsets.UTF_8))
+            .header("User-Agent", USER_AGENT).build()
+        return httpClient.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.bytes() else null }
+    }
+
+    /** Decodes a picture no bigger than needed for a [w] × [h] screen (camera files can be 50+ megapixels). */
+    private fun decodeSized(bytes: ByteArray, w: Int, h: Int): android.graphics.Bitmap? {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null
+        var sample = 1
+        while (o.outWidth / (sample * 2) >= w && o.outHeight / (sample * 2) >= h) sample *= 2
+        return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+            android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
     val boards: org.rothweiler.homeboard.core.BoardStore get() = org.rothweiler.homeboard.core.BoardStore(dav, prefs.houseFolder)
 
     /** Uploads a binary file (e.g. a PNG) into the user's Nextcloud files. */

@@ -138,6 +138,14 @@ within the past year. Choose **Printable / PDF** (print it, or save it as a PDF,
   until someone taps **Taken**, **Snooze 10 min** or **Skip**;
 - the screen dims at night (default 10 pm – 6:30 am); a tap wakes it for two minutes.
 
+**Photo screensaver** (Settings → Photo screensaver, shown when Wall display mode is on): after the screen is left
+alone for a while (1, 3, 5 or 10 minutes), random photos from a Nextcloud folder you choose fill the screen and
+cross-fade every 10 s – 5 min, with the clock, date, next event and weather on top (can be switched off). Every photo
+is shown once before any repeats; subfolders are included unless you switch that off. A tap brings HomeBoard back.
+Medication alerts still appear over it, and at night the usual dimming takes over. Photos are loaded as screen-sized
+previews made by Nextcloud, so big camera files don't slow the tablet (JPEG, PNG, WebP, GIF and HEIC; HEIC needs
+Nextcloud's HEIC previews switched on). Folders shared with you work too.
+
 Recommended tablet settings: keep it plugged in, turn on Android's **App pinning** (Settings → Security)
 and pin HomeBoard, and allow *full-screen notifications* for HomeBoard if Android 14+ asks.
 

@@ -747,6 +747,40 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun tabVisible(name: String) = name !in house.hiddenTabs
 
+    /* ================================================================ photo screensaver */
+
+    var photos by mutableStateOf<List<org.rothweiler.homeboard.core.PhotoFile>>(emptyList())
+    var photosProblem by mutableStateOf<String?>(null)
+    var photosLoading by mutableStateOf(false)
+    private var photosKey: String? = null
+    private var photosAt = 0L
+
+    /** Finds the photos in the chosen folder: at most once an hour, or at once when the folder changes. */
+    fun loadPhotos(force: Boolean = false) {
+        val folder = prefs.photoFolder ?: run { photos = emptyList(); return }
+        val sub = prefs.photoSubfolders
+        val key = "$folder|$sub"
+        if (photosLoading || (!force && key == photosKey && System.currentTimeMillis() - photosAt < 60 * 60_000L)) return
+        if (key != photosKey) photos = emptyList()
+        photosKey = key
+        photosLoading = true
+        viewModelScope.launch {
+            try {
+                val d = Repo.dav
+                photos = Repo.io { org.rothweiler.homeboard.core.Photos.collect(d::listFolder, folder, sub) }
+                photosProblem = if (photos.isEmpty()) "No photos in ${org.rothweiler.homeboard.core.Photos.folderName(folder)}." else null
+                photosAt = System.currentTimeMillis()
+            } catch (e: Exception) {
+                photosProblem = if (e is org.rothweiler.homeboard.core.DavException && e.code == 404)
+                    "The folder ${org.rothweiler.homeboard.core.Photos.folderName(folder)} wasn't found in Nextcloud."
+                    else e.message ?: e.toString()
+                photosAt = System.currentTimeMillis() - 55 * 60_000L   // try again in about 5 minutes
+            } finally {
+                photosLoading = false
+            }
+        }
+    }
+
     /* ================================================================ weather */
 
     var forecast by mutableStateOf<org.rothweiler.homeboard.core.Forecast?>(null)

@@ -334,6 +334,19 @@ ${if (color != null) "<ic:calendar-color>$color</ic:calendar-color>" else ""}
     fun fileUrl(path: String): String =
         "$davRoot/files/${enc(userId())}/" + path.trim('/').split('/').filter { it.isNotEmpty() }.joinToString("/") { enc(it) }
 
+    /* ---- photos (the wall display's screensaver) */
+
+    /** The decoded path of the user's files, e.g. "/remote.php/dav/files/jon/". */
+    fun filesRoot(): String = Photos.decode(hrefPath(fileUrl(""))).trimEnd('/') + "/"
+
+    /** A folder's subfolders and photos ("" = the top of the user's files). */
+    fun listFolder(path: String): FolderListing =
+        Photos.listing(propfind(fileUrl(path).trimEnd('/') + "/", "1", Photos.PROPS), filesRoot(), path)
+
+    /** A screen-sized JPEG of the photo, made by Nextcloud (null if Nextcloud didn't say the file's id). */
+    fun previewUrl(p: PhotoFile, w: Int, h: Int): String? =
+        p.fileId?.let { "$base/index.php/core/preview?fileId=${enc(it)}&x=$w&y=$h&a=1&forceIcon=0" }
+
     /** Returns (text, etag) or null when the file doesn't exist. */
     fun getFile(path: String): Pair<String, String?>? {
         // Ask for no compression: web servers that gzip a response also rewrite its ETag,

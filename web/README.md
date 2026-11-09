@@ -103,6 +103,9 @@ stores, medications, as-needed doses, chores, trash days, tabs, boards) is share
   even when HomeBoard is closed** instead (sent by the HomeBoard server; see below).
 - **Wall display mode** (Settings → This browser) is for a computer used as a kitchen screen: full-screen medication
   alerts with a chime, back to Today after 3 minutes, and dimming at night.
+- **Photo screensaver** (shown under Settings when Wall display mode is on): random photos from a Nextcloud folder
+  after the screen is left alone, with the clock, next event and weather on top. A tap, a key or moving the mouse
+  brings HomeBoard back. Photos come through HomeBoard's server as screen-sized previews made by Nextcloud.
 - **Board**: draw with the mouse, a pen or a touch screen; Ctrl+Z undoes your last stroke. **Save to Nextcloud** puts a
   PNG in `HomeBoard/Board pictures/`; **Download** saves one to this computer.
 

@@ -17,6 +17,7 @@ export class FakeNextcloud {
     this.folders = new Set([''])
     this.recipes = new Map()
     this.etagCounter = 1
+    this.fileIds = new Map()     // path → Nextcloud file id (for previews)
     this.loginApproved = false
     /** Called once before the next file PUT (to simulate another device saving first). */
     this.interfereOnce = null
@@ -45,7 +46,7 @@ export class FakeNextcloud {
   }
 
   ms(responses) {
-    return `<?xml version="1.0"?>\n<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:x1="http://apple.com/ns/ical/">${responses.join('')}</d:multistatus>`
+    return `<?xml version="1.0"?>\n<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:x1="http://apple.com/ns/ical/" xmlns:oc="http://owncloud.org/ns">${responses.join('')}</d:multistatus>`
   }
   resp(href, props) {
     return `<d:response><d:href>${xmlEsc(href)}</d:href><d:propstat><d:prop>${props}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`
@@ -72,6 +73,14 @@ export class FakeNextcloud {
       return r(401, 'Unauthorized', { 'www-authenticate': 'Basic realm="Nextcloud"' })
     }
 
+    if (p === '/index.php/core/preview' && method === 'GET') {
+      // Nextcloud makes a resized JPEG; the fake hands back the stored picture (or its preview stand-in).
+      const id = new URLSearchParams(query).get('fileId')
+      const path = [...this.fileIds].find(([, v]) => v === id)?.[0]
+      const f = path && this.files.get(path)
+      if (!f || !f.type.startsWith('image/')) return r(404)
+      return f.preview ? r(200, f.preview, { 'content-type': 'image/svg+xml' }) : r(200, f.body, { 'content-type': f.type })
+    }
     if (p.startsWith('/index.php/apps/cookbook/api/v1/')) return this.cookbook(method, p.slice('/index.php/apps/cookbook/api/v1'.length), query, text)
 
     if (p === '/remote.php/dav/' && method === 'PROPFIND') {
@@ -160,6 +169,15 @@ export class FakeNextcloud {
       }
       if (method === 'PROPFIND') {
         if (!f && !this.folders.has(fp)) return r(404)
+        if (!f && h.depth === '1') {
+          // A folder's own entry, then its subfolders and files (as Nextcloud lists them).
+          const under = x => x !== fp && (fp === '' ? !x.includes('/') : x.startsWith(fp + '/') && !x.slice(fp.length + 1).includes('/'))
+          const href = x => filesRoot + x.split('/').map(encodeURIComponent).join('/')
+          const out = [this.resp(href(fp) + (fp ? '/' : ''), '<d:resourcetype><d:collection/></d:resourcetype>')]
+          for (const d of [...this.folders].filter(under)) out.push(this.resp(href(d) + '/', '<d:resourcetype><d:collection/></d:resourcetype>'))
+          for (const [k, v] of this.files) if (under(k)) out.push(this.resp(href(k), `<d:resourcetype/><d:getcontenttype>${v.type}</d:getcontenttype><d:getetag>${v.etag}</d:getetag><oc:fileid>${this.fileId(k)}</oc:fileid>`))
+          return r(207, this.ms(out), { 'content-type': 'application/xml' })
+        }
         return r(207, this.ms([this.resp(p, f ? `<d:getetag>${f.etag}</d:getetag>` : '<d:resourcetype><d:collection/></d:resourcetype>')]), { 'content-type': 'application/xml' })
       }
       if (method === 'PUT') {
@@ -185,6 +203,11 @@ export class FakeNextcloud {
       }
     }
     return r(404, 'Not found')
+  }
+
+  fileId(path) {
+    if (!this.fileIds.has(path)) this.fileIds.set(path, String(1000 + this.fileIds.size))
+    return this.fileIds.get(path)
   }
 
   cookbook(method, p, query, text) {
@@ -376,6 +399,24 @@ export function demo(fake, today = new Date()) {
     ],
   }))
   fake.folders.add('HomeBoard/boards')
+  demoPhotos(fake)
+}
+
+/** A few made-up "photos" (painted scenes) in Photos/Family and a subfolder, for the screensaver. */
+export function demoPhotos(fake) {
+  const scenes = [
+    ['Photos/Family/Lake sunset.jpg', '#f6b56b', '#9fc2d6', '#4f6a5e', '#3d6378'],
+    ['Photos/Family/Fall hike.jpg', '#fde4b8', '#e9a15a', '#b5532f', '#6b3a22'],
+    ['Photos/Family/Snow day.jpg', '#cfe3f3', '#eef5fb', '#9db5c9', '#ffffff'],
+    ['Photos/Family/Summer + Lake/Dock.jpg', '#7fc4f0', '#bfe6ff', '#2f7a4f', '#1f5f8a'],
+    ['Photos/Family/Summer + Lake/Campfire.jpg', '#1b2340', '#3a4a7a', '#14202c', '#f28c28'],
+  ]
+  for (const f of ['Photos', 'Photos/Family', 'Photos/Family/Summer + Lake', 'Photos/Vacations', 'Documents']) fake.folders.add(f)
+  for (const [path, sky, glow, hills, low] of scenes) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000"><defs><linearGradient id="g" x2="0" y2="1"><stop offset="0" stop-color="${sky}"/><stop offset="1" stop-color="${glow}"/></linearGradient></defs><rect width="1600" height="1000" fill="url(#g)"/><circle cx="1080" cy="380" r="80" fill="#fff6dc" opacity=".85"/><path d="M0 560 L200 380 L360 500 L560 300 L760 520 L940 400 L1160 540 L1340 360 L1600 520 V700 H0Z" fill="${hills}" opacity=".85"/><rect y="680" width="1600" height="320" fill="${low}"/></svg>`
+    fake.files.set(path, { body: Buffer.from('not really a jpeg'), preview: Buffer.from(svg), etag: fake.nextEtag(), type: 'image/jpeg' })
+  }
+  fake.files.set('Photos/Family/notes.txt', { body: Buffer.from('hi'), etag: fake.nextEtag(), type: 'text/plain' })
 }
 
 /* ---- run as a server */

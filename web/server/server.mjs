@@ -290,7 +290,7 @@ async function fetchFavicon(site) {
 
 /* ------------------------------------------------------------------ Nextcloud pass-through */
 
-const ALLOWED = [/^\/remote\.php\/dav\//, /^\/index\.php\/apps\/cookbook\/api\//]
+const ALLOWED = [/^\/remote\.php\/dav\//, /^\/index\.php\/apps\/cookbook\/api\//, /^\/index\.php\/core\/preview$/]  // previews: screen-sized photos for the screensaver
 const PASS_REQ = ['depth', 'x-nc-caldav-webcal-caching', 'if-match', 'if-none-match', 'content-type', 'accept', 'destination', 'overwrite']
 const PASS_RES = ['content-type', 'etag', 'last-modified', 'content-length', 'dav', 'oc-etag', 'oc-fileid', 'content-disposition']
 
@@ -300,6 +300,7 @@ async function proxy(req, res, url) {
   if (!fromApp(req) && req.method !== 'GET') return send(res, 403, { error: 'Missing app header' })
   const rest = url.pathname.slice('/nc'.length)
   if (!ALLOWED.some(r => r.test(rest)) || rest.includes('/../')) return send(res, 404, { error: 'Not available' })
+  if (rest.startsWith('/index.php/core/') && req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' })
   const headers = { Authorization: basic(s), 'User-Agent': UA, 'Accept-Encoding': 'identity', 'OCS-APIRequest': 'true' }
   for (const h of PASS_REQ) if (req.headers[h]) headers[h] = req.headers[h]
   if (headers.destination) {

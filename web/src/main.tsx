@@ -17,6 +17,7 @@ import { BoardScreen } from './ui/Board'
 import { MedsScreen } from './ui/Meds'
 import { SettingsScreen } from './ui/Settings'
 import { WeatherScreen } from './ui/Weather'
+import { PhotoScreensaver } from './ui/PhotoSaver'
 
 interface Tab { id: Screen; label: string; icon: string; color: string; tab?: string }
 const TABS: Tab[] = [
@@ -284,6 +285,7 @@ function App() {
         </div>
       </main>
       <Toast />
+      <PhotoScreensaver />
       <WallAlert />
       <Wall />
     </div>

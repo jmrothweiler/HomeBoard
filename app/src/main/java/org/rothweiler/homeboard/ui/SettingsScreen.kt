@@ -258,10 +258,10 @@ fun SettingsScreen(vm: HomeViewModel, wide: Boolean, onWallModeChanged: () -> Un
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         ScreenTitle("Settings")
         if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { household(); tabs(); device() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { household(); tabs(); device(); if (prefs.wallMode) PhotoSaverSettings(vm) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { weather(); trash(); calendars(); lists(); account() }
         } else {
-            household(); tabs(); weather(); trash(); device(); calendars(); lists(); account()
+            household(); tabs(); weather(); trash(); device(); if (prefs.wallMode) PhotoSaverSettings(vm); calendars(); lists(); account()
         }
     }
 

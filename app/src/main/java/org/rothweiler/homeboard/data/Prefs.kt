@@ -30,6 +30,15 @@ class Prefs(ctx: Context) {
     var nightDim: Boolean get() = sp.getBoolean("nightDim", true); set(v) = sp.edit().putBoolean("nightDim", v).apply()
     var nightStart: String get() = str("nightStart") ?: "22:00"; set(v) = put("nightStart", v)
     var nightEnd: String get() = str("nightEnd") ?: "06:30"; set(v) = put("nightEnd", v)
+    /** Wall display photo screensaver: random photos from a Nextcloud folder ("" = all files) after the screen is idle. */
+    var photoSaver: Boolean get() = sp.getBoolean("photoSaver", false); set(v) = sp.edit().putBoolean("photoSaver", v).apply()
+    var photoFolder: String? get() = str("photoFolder"); set(v) = put("photoFolder", v?.trim('/'))
+    var photoSubfolders: Boolean get() = sp.getBoolean("photoSubfolders", true); set(v) = sp.edit().putBoolean("photoSubfolders", v).apply()
+    var photoStartMin: Int get() = sp.getInt("photoStartMin", 3); set(v) = sp.edit().putInt("photoStartMin", v).apply()
+    var photoEverySec: Int get() = sp.getInt("photoEverySec", 20); set(v) = sp.edit().putInt("photoEverySec", v).apply()
+    var photoOverlay: Boolean get() = sp.getBoolean("photoOverlay", true); set(v) = sp.edit().putBoolean("photoOverlay", v).apply()
+    /** "fill" crops to fill the screen; "whole" shows the whole photo on a blurred copy of itself. */
+    var photoFit: String get() = str("photoFit") ?: "fill"; set(v) = put("photoFit", v)
     /** Calendar shows a week instead of a month (remembered per device). */
     var calendarWeek: Boolean get() = sp.getBoolean("calendarWeek", false); set(v) = sp.edit().putBoolean("calendarWeek", v).apply()
     /** First day of the week (ISO: 1 = Monday … 7 = Sunday) for the month grid and for week views. */

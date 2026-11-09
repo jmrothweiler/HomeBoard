@@ -340,6 +340,10 @@ fun HomeBoardUi(vm: HomeViewModel, wall: Boolean, openRequest: MutableState<Stri
             ) { pad -> content(Modifier.padding(pad)) }
         }
 
+        // Photo screensaver: only when nobody has touched the screen for a while, no dose is due and it isn't night.
+        val saver = wall && !night && due.isEmpty() && openEvent == null && addEventDay == null &&
+            photoSaverDue(System.currentTimeMillis() - lastTouch)
+        if (saver) PhotoScreensaver(vm) { lastTouch = System.currentTimeMillis() }
         if (due.isNotEmpty()) MedAlert(vm, due, wall, onHide = { hiddenAlerts = hiddenAlerts + due.map { it.key } })
         if (dimmed) Box(
             Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f))

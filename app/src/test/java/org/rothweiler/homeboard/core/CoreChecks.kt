@@ -21,7 +21,7 @@ object CoreChecks {
 
     fun runAll(): Int {
         count = 0
-        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport(); medRange(); repeats()
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport(); medRange(); repeats(); photos()
         return count
     }
 
@@ -693,6 +693,60 @@ END:VCALENDAR
         check(back.prnLog.none { it.id == "old" } && back.prnLog.size == 4, "doses over a year old dropped")
         eq(House.fromJson(House(prnLog = log).toJson()).prnLog, log.sortedByDescending { it.at }, "doses round trip, newest first")
         eq(House.fromJson(House(prnLog = log).withPrnDose(log[0], remove = true).toJson()).prnLog.any { it.id == "1" }, false, "remove a dose")
+    }
+
+    fun photos() {
+        fun resp(href: String, folder: Boolean, type: String? = null, id: String? = null) =
+            "<d:response><d:href>$href</d:href><d:propstat><d:prop><d:resourcetype>${if (folder) "<d:collection/>" else ""}</d:resourcetype>" +
+                (type?.let { "<d:getcontenttype>$it</d:getcontenttype>" } ?: "") + (id?.let { "<oc:fileid>$it</oc:fileid>" } ?: "") +
+                "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+        val root = "/remote.php/dav/files/jon%20r/"
+        val tree = mapOf(
+            "Photos/Family/" to listOf(resp("${root}Photos/Family/", true), resp("${root}Photos/Family/Summer%20%2B%20Lake/", true),
+                resp("${root}Photos/Family/b.JPG", false, "image/jpeg", "11"), resp("${root}Photos/Family/a.heic", false, "application/octet-stream", "12"),
+                resp("${root}Photos/Family/notes.txt", false, "text/plain", "13"), resp("${root}Photos/Family/.hidden.jpg", false, "image/jpeg", "14"),
+                resp("https://cloud.example.com${root}Photos/Family/Private/", true)),
+            "Photos/Family/Summer + Lake/" to listOf(resp("${root}Photos/Family/Summer%20%2B%20Lake/", true),
+                resp("${root}Photos/Family/Summer%20%2B%20Lake/c.png", false, "image/png", "21")),
+        )
+        val seen = mutableListOf<String>()
+        val http = object : Http {
+            override fun execute(method: String, url: String, headers: Map<String, String>, body: String?, contentType: String?): HttpResult {
+                val path = url.removePrefix("https://cloud.example.com")
+                if (path == "/remote.php/dav/") return HttpResult(207, emptyMap(), PRINCIPAL)
+                val rel = Photos.decode(path.removePrefix(root))
+                seen += "$method $rel ${headers["Depth"]}"
+                val rs = tree[rel] ?: return HttpResult(403, emptyMap(), "")
+                return HttpResult(207, emptyMap(), """<d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">${rs.joinToString("")}</d:multistatus>""")
+            }
+        }
+        val dav = DavClient(http, "https://cloud.example.com")
+        eq(dav.filesRoot(), "/remote.php/dav/files/jon r/", "files root decoded")
+        val l = dav.listFolder("Photos/Family")
+        eq(l.folders, listOf("Photos/Family/Private", "Photos/Family/Summer + Lake"), "subfolders, + kept, sorted")
+        eq(l.photos.map { it.path to it.type }, listOf("Photos/Family/a.heic" to "image/heic", "Photos/Family/b.JPG" to "image/jpeg"), "photos by type or name; text and hidden skipped")
+        check(seen.all { it.endsWith(" 1") }, "one level at a time")
+        val all = Photos.collect(dav::listFolder, "Photos/Family", true)
+        eq(all.map { it.fileId }, listOf("12", "11", "21"), "subfolders walked; unreadable one skipped")
+        eq(Photos.collect(dav::listFolder, "Photos/Family", false).size, 2, "without subfolders")
+        check(runCatching { Photos.collect(dav::listFolder, "Nope", true) }.isFailure, "missing folder reported")
+        eq(dav.previewUrl(all[0], 1920, 1080), "https://cloud.example.com/index.php/core/preview?fileId=12&x=1920&y=1080&a=1&forceIcon=0", "preview url")
+        eq(Photos.crumbs("Photos/Family"), listOf("", "Photos", "Photos/Family"), "crumbs")
+        eq(Photos.countText(1240, 14), "1,240 photos · 14 folders", "count text")
+        eq(Photos.folderName(""), "All files", "top folder name")
+
+        val ps = (1..5).map { PhotoFile("p$it.jpg", "$it", "image/jpeg") }
+        val deck = PhotoDeck(kotlin.random.Random(7))
+        deck.setPhotos(ps)
+        val round1 = (1..5).map { deck.next()!! }
+        eq(round1.toSet(), ps.toSet(), "each photo once per round")
+        val round2 = (1..5).map { deck.next()!! }
+        eq(round2.toSet(), ps.toSet(), "then a fresh round")
+        check(round2[0] != round1[4], "no repeat across rounds")
+        deck.next(); deck.setPhotos(ps.take(2))
+        check((1..4).map { deck.next()!! }.all { it in ps.take(2) }, "removed photos aren't shown")
+        val one = PhotoDeck(); one.setPhotos(ps.take(1)); eq(one.next(), one.next(), "a single photo repeats")
+        eq(PhotoDeck().next(), null, "no photos")
     }
 
     fun fileUrls() {

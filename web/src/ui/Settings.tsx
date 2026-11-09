@@ -7,6 +7,7 @@ import { addDays, clock, dayName, isoDow, monthShort, dayOfMonth, today, type Lo
 import { hasEvents, hasTasks } from '../core/dav'
 import { binsOn, newId, nextPickup, type Member, type Pickup } from '../core/house'
 import type { WeatherPlace } from '../core/weather'
+import { PhotoSaverSettings } from './PhotoSaver'
 import { Btn, C, Chip, ColorPicker, Confirm, Dialog, Dot, Icon, Link, Section, Seg, Switch, SWATCHES } from './common'
 
 function Toggle({ title, sub, on, onChange, color }: { title: string; sub?: string; on: boolean; onChange: (v: boolean) => void; color?: string }) {
@@ -122,6 +123,7 @@ export function SettingsScreen() {
             </div>
             <div style={{ color: 'var(--faint)', fontSize: '.82rem' }}>The device name shows who marked a dose, ticked a chore or left a note.</div>
           </Section>
+          {p.wallMode && <PhotoSaverSettings />}
 
           <Section title="Tabs" color={C.settings}>
             {([['weather', 'Weather', 'weather', '7-day forecast, and a weather card on Today'], ['todo', 'To-Do', 'todo', ''], ['shopping', 'Shopping', 'grocery', ''], ['meals', 'Meals', 'meals', 'Recipes come from the Cookbook app in Nextcloud'],
