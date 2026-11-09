@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import {
   changeFolder, chooseList, clearList, deleteMember, isCalendarVisible, listCal, listsShared, saveMember, saveTrash, setCalendarVisible,
-  setCalendarColor, setFirstDay, setPrefs, setTabVisible, signOut, weatherPlace, searchPlaces, setWeatherPlace, tabVisible, thisWeeksRegularPickup, toggleDelay, useApp, chooseMealsCalendar, mealsCal,
+  pushSupport, sendTestPush, setCalendarColor, setFirstDay, setPrefs, setPush, updatePushPlan, setTabVisible, signOut, weatherPlace, searchPlaces, setWeatherPlace, tabVisible, thisWeeksRegularPickup, toggleDelay, useApp, chooseMealsCalendar, mealsCal,
 } from '../app'
 import { addDays, clock, dayName, isoDow, monthShort, dayOfMonth, today, type LocalDate } from '../core/dates'
 import { hasEvents, hasTasks } from '../core/dav'
@@ -25,6 +25,9 @@ const longDate = (d: LocalDate) => `${dayName(d)}, ${monthShort(d)} ${dayOfMonth
 /** Swatches offered for calendar colours (the last circle opens a full colour picker). */
 const CAL_COLORS = ['#1e6fd9', '#2d9cdb', '#14b8a6', '#22b573', '#84cc16', '#e8a100', '#ff7a3d', '#d14343', '#ec4899', '#8b5cf6', '#795548']
 
+const PHONE_TAB_CHOICES: [string, string][] = [['today', 'Today'], ['calendar', 'Calendar'], ['weather', 'Weather'], ['todo', 'To-Do'],
+  ['shopping', 'Shopping'], ['meals', 'Meals'], ['chores', 'Chores'], ['board', 'Board'], ['meds', 'Meds']]
+
 export function SettingsScreen() {
   const s = useApp()
   const p = s.prefs
@@ -32,8 +35,10 @@ export function SettingsScreen() {
   const [folder, setFolder] = useState(p.houseFolder)
   const [deviceName, setDeviceName] = useState(p.deviceName)
   const [colorFor, setColorFor] = useState<string | null>(null)
+  const barTabs = p.phoneTabs.filter(k => k === 'today' || k === 'calendar' || tabVisible(k))
   const [confirmOut, setConfirmOut] = useState(false)
   const notifState = typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
+  const pushState = pushSupport()
   const plan = s.house.trash
   const configured = !!(plan.trash || plan.recycling)
   const pickup = thisWeeksRegularPickup()
@@ -83,13 +88,23 @@ export function SettingsScreen() {
             <div class="chips">
               {s.house.members.map(m => {
                 const on = p.remindMembers.includes(m.id)
-                return <Chip key={m.id} color={m.color} on={on} onClick={() => setPrefs({ remindMembers: on ? p.remindMembers.filter(x => x !== m.id) : [...p.remindMembers, m.id] })}>{!on && <Dot color={m.color} />}{m.name}</Chip>
+                return <Chip key={m.id} color={m.color} on={on} onClick={() => { setPrefs({ remindMembers: on ? p.remindMembers.filter(x => x !== m.id) : [...p.remindMembers, m.id] }); updatePushPlan() }}>{!on && <Dot color={m.color} />}{m.name}</Chip>
               })}
             </div>
-            <Toggle title="Desktop notifications" color={C.meds}
+            {pushState === 'ok' ? <>
+              <Toggle title="Notifications, even when HomeBoard is closed" color={C.meds} on={p.push} onChange={setPush}
+                sub="Sent by your HomeBoard server to this phone or browser: the medications for the people above, when each dose is due." />
+              {p.push && <>
+                <Toggle title="Trash & recycling reminders" color={C.meds} on={p.pushTrash} onChange={v => { setPrefs({ pushTrash: v }); updatePushPlan() }}
+                  sub="At 7 PM the evening before pickup, and at 6:30 AM on the day." />
+                <div style={{ padding: '.2rem 0 .4rem' }}><Link onClick={sendTestPush}>Send a test notification</Link></div>
+              </>}
+            </> : pushState === 'add-to-home' && <div class="setrow"><div class="grow">Notifications on this iPhone
+              <small>First add HomeBoard to the Home Screen: tap Share, then "Add to Home Screen". Open HomeBoard from there and turn notifications on here.</small></div></div>}
+            {!p.push && <Toggle title="Desktop notifications" color={C.meds}
               sub={notifState === 'denied' ? 'Blocked by the browser — allow notifications for this site in its settings.'
                 : notifState === 'unsupported' ? "This browser doesn't support notifications." : 'Pops up when a dose is due, while HomeBoard is open in a tab.'}
-              on={p.notify && notifState === 'granted'} onChange={enableNotifications} />
+              on={p.notify && notifState === 'granted'} onChange={enableNotifications} />}
             <Toggle title="Wall display mode" color={C.today} on={p.wallMode} onChange={v => setPrefs({ wallMode: v })}
               sub="For a kitchen screen: full-screen medication alerts with a chime, back to Today after 3 minutes, dims at night." />
             {p.wallMode && <>
@@ -119,6 +134,16 @@ export function SettingsScreen() {
               </div>
             ))}
             <div style={{ color: 'var(--faint)', fontSize: '.82rem', paddingTop: '.4rem' }}>Today, Calendar and Settings are always shown. This is saved for the whole household.</div>
+            <div class="setrow" style={{ flexWrap: 'wrap', marginTop: '.4rem' }}>
+              <div class="grow">Phone bottom bar<small>On a phone, these 4 are in the bar and the rest are under More. Saved in this browser.</small></div>
+              <div class="chips" style={{ flexBasis: '100%' }}>
+                {PHONE_TAB_CHOICES.filter(([k]) => k === 'today' || k === 'calendar' || tabVisible(k)).map(([k, label]) => {
+                  const on = barTabs.includes(k)
+                  return <Chip key={k} color={C.settings} on={on} disabled={!on && barTabs.length >= 4}
+                    onClick={() => setPrefs({ phoneTabs: on ? barTabs.filter(x => x !== k) : [...barTabs, k] })}>{label}</Chip>
+                })}
+              </div>
+            </div>
           </Section>
         </div>
 

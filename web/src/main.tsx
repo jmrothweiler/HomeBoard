@@ -58,8 +58,30 @@ function useLook() {
   }, [s.prefs.theme, s.prefs.displaySize])
 }
 
+/** True on a phone-sized screen, where the bottom bar shows 4 tabs and More. */
+function usePhone() {
+  const [phone, setPhone] = useState(() => matchMedia('(max-width: 640px)').matches)
+  useEffect(() => {
+    const mq = matchMedia('(max-width: 640px)')
+    const f = () => setPhone(mq.matches)
+    mq.addEventListener('change', f)
+    return () => mq.removeEventListener('change', f)
+  }, [])
+  return phone
+}
+
+/** The tabs in a phone's bottom bar: the chosen ones that are switched on, topped up to 4 in the usual order. */
+export function phoneBarTabs(chosen: string[]): Screen[] {
+  const visible = TABS.filter(t => !t.tab || tabVisible(t.tab)).map(t => t.id)
+  const picked = chosen.filter(id => visible.includes(id as Screen)) as Screen[]
+  for (const id of visible) if (picked.length < 4 && !picked.includes(id)) picked.push(id)
+  return picked.slice(0, 4)
+}
+
 function Nav() {
   const s = useApp()
+  const phone = usePhone()
+  const [more, setMore] = useState(false)
   const now = s.now
   const openTodos = s.todos.filter(t => !t.done).length
   const openShop = s.groceries.filter(t => !t.done).length
@@ -67,22 +89,51 @@ function Nav() {
   const badges: Partial<Record<Screen, [number, string]>> = {
     todo: [openTodos, C.todo], shopping: [openShop, C.grocery], chores: [choresLeftToday(), C.chore], meds: [due, 'var(--bad)'],
   }
+  const visible = TABS.filter(t => !t.tab || tabVisible(t.tab))
+  const item = (t: Tab, after?: () => void) => {
+    const b = badges[t.id]
+    return (
+      <button key={t.id} class={s.screen === t.id ? 'nav-item on' : 'nav-item'} style={{ '--c': t.color }} onClick={() => { go(t.id); after?.() }} aria-current={s.screen === t.id ? 'page' : undefined}>
+        <Icon name={t.icon} /><span>{t.label}</span>
+        {b && b[0] > 0 && <span class="badge" style={{ '--c': b[1] }}>{b[0]}</span>}
+      </button>
+    )
+  }
+  const settingsItem = (after?: () => void) => (
+    <button class={s.screen === 'settings' ? 'nav-item on' : 'nav-item'} style={{ '--c': C.settings }} onClick={() => { go('settings'); after?.() }}>
+      <Icon name="settings" /><span>Settings</span>
+    </button>
+  )
+  if (phone) {
+    const bar = phoneBarTabs(s.prefs.phoneTabs)
+    const rest = visible.filter(t => !bar.includes(t.id))
+    const inMore = !bar.includes(s.screen)
+    const moreBadge = rest.some(t => (badges[t.id]?.[0] ?? 0) > 0)
+    return (
+      <>
+        {more && <div class="more-scrim" onClick={() => setMore(false)}>
+          <div class="more-sheet" role="dialog" aria-label="More" onClick={e => e.stopPropagation()}>
+            <div class="more-title">More</div>
+            {rest.map(t => item(t, () => setMore(false)))}
+            {settingsItem(() => setMore(false))}
+          </div>
+        </div>}
+        <nav class="nav phone" aria-label="Sections">
+          {visible.filter(t => bar.includes(t.id)).sort((a, b) => bar.indexOf(a.id) - bar.indexOf(b.id)).map(t => item(t))}
+          <button class={inMore || more ? 'nav-item on' : 'nav-item'} style={{ '--c': C.settings }} onClick={() => setMore(!more)} aria-expanded={more}>
+            <span class="ic more-ic" aria-hidden="true">•••</span><span>More</span>
+            {moreBadge && <span class="badge dot" style={{ '--c': 'var(--bad)' }} />}
+          </button>
+        </nav>
+      </>
+    )
+  }
   return (
     <nav class="nav" aria-label="Sections">
       <div class="clock"><b>{clock(now).replace(/ (AM|PM)$/, '')}</b><span>{dayShort(today())}, {monthShort(today())} {dayOfMonth(today())}</span></div>
-      {TABS.filter(t => !t.tab || tabVisible(t.tab)).map(t => {
-        const b = badges[t.id]
-        return (
-          <button key={t.id} class={s.screen === t.id ? 'nav-item on' : 'nav-item'} style={{ '--c': t.color }} onClick={() => go(t.id)} aria-current={s.screen === t.id ? 'page' : undefined}>
-            <Icon name={t.icon} /><span>{t.label}</span>
-            {b && b[0] > 0 && <span class="badge" style={{ '--c': b[1] }}>{b[0]}</span>}
-          </button>
-        )
-      })}
+      {visible.map(t => item(t))}
       <div class="spacer" />
-      <button class={s.screen === 'settings' ? 'nav-item on' : 'nav-item'} style={{ '--c': C.settings }} onClick={() => go('settings')}>
-        <Icon name="settings" /><span>Settings</span>
-      </button>
+      {settingsItem()}
       <div class="sync">{s.loading ? 'Syncing…' : s.lastSync ? `Synced ${clock(s.lastSync)}` : ''}</div>
     </nav>
   )
@@ -104,7 +155,8 @@ const notified: Record<string, number> = {}
 function remind() {
   const due = dueHere()
   const p = state.prefs
-  if (!p.notify || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+  // With server notifications on, those cover it (and work when HomeBoard is closed).
+  if (p.push || !p.notify || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   for (const d of due) {
     const k = doseKey(d)
     if (notified[k] && Date.now() - notified[k] < 15 * 60000) continue
@@ -239,3 +291,12 @@ function App() {
 }
 
 render(<App />, document.getElementById('app')!)
+
+// The service worker shows notifications the server pushes; tapping one opens the screen it's about.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(e => console.warn('Service worker:', e.message))
+  navigator.serviceWorker.addEventListener('message', e => {
+    const open = (e.data as { open?: string } | null)?.open
+    if (open) location.hash = new URL(open, location.origin).hash
+  })
+}

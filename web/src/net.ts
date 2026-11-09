@@ -27,8 +27,11 @@ export const http: Http = {
   },
 }
 
-async function api<T>(path: string, method = 'GET'): Promise<T> {
-  const r = await fetch('/api/' + path, { method, headers: { 'X-HomeBoard': '1' }, credentials: 'same-origin', cache: 'no-store' })
+async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const r = await fetch('/api/' + path, {
+    method, headers: body === undefined ? { 'X-HomeBoard': '1' } : { 'X-HomeBoard': '1', 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', cache: 'no-store',
+  })
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(j.error || `HomeBoard's server answered ${r.status}.`)
   return j as T
@@ -80,3 +83,9 @@ export async function imagePixels(url: string): Promise<Uint8ClampedArray> {
   if (!r.ok) throw new Error("Couldn't load the icon.")
   return (await toPng(await r.blob(), 64)).pixels
 }
+
+/* ---- push notifications (the server sends them; see server/push.mjs) */
+export const pushKey = () => api<{ publicKey: string }>('push/key')
+export const pushSubscribe = (b: unknown) => api<{ ok: true }>('push/subscribe', 'POST', b)
+export const pushUnsubscribe = (endpoint: string) => api<{ ok: true }>('push/unsubscribe', 'POST', { endpoint })
+export const pushTest = (endpoint: string) => api<{ ok: true }>('push/test', 'POST', { endpoint })

@@ -7,7 +7,9 @@ everyone's phone, and every device stays in sync.
 ## Web version
 
 There's also a web version for computers, in [`web/`](web/README.md). It runs on its own server (e.g.
-`homeboard.example.com`) and uses the same Nextcloud data, so it stays in sync with the app.
+`homeboard.example.com`) and uses the same Nextcloud data, so it stays in sync with the app. On an
+**iPhone** it works as an app from the home screen, with a bottom tab bar and lock-screen medication and trash
+reminders (see "iPhone" in the web README).
 
 ## Where your data lives in Nextcloud
 

@@ -8,6 +8,8 @@ export interface Prefs {
   houseFolder: string
   remindMembers: string[]              // people whose medication reminders this browser shows
   notify: boolean                      // desktop notifications for reminders
+  push: boolean                        // notifications sent by the HomeBoard server, even when HomeBoard is closed
+  pushTrash: boolean                   // …including trash & recycling reminders
   wallMode: boolean
   nightDim: boolean
   nightStart: string
@@ -21,12 +23,13 @@ export interface Prefs {
   theme: 'system' | 'light' | 'dark'
   deviceName: string
   weatherCard: 'full' | 'compact'    // which weather card the Today screen shows
+  phoneTabs: string[]                 // the 4 tabs in the bottom bar on a phone; the rest are under More
 }
 
 const DEFAULTS: Prefs = {
   visibleCalendars: null, todoList: null, groceryList: null, mealsCalendar: null, houseFolder: 'HomeBoard',
-  remindMembers: [], notify: false, wallMode: false, nightDim: true, nightStart: '22:00', nightEnd: '06:30',
-  calendarWeek: false, monthFirstDay: 7, weekFirstDay: 7, displaySize: 'large', sizeV: 2, theme: 'system', deviceName: 'Web browser', weatherCard: 'full',
+  remindMembers: [], notify: false, push: false, pushTrash: true, wallMode: false, nightDim: true, nightStart: '22:00', nightEnd: '06:30',
+  calendarWeek: false, monthFirstDay: 7, weekFirstDay: 7, displaySize: 'large', sizeV: 2, theme: 'system', deviceName: 'Web browser', weatherCard: 'full', phoneTabs: ['today', 'calendar', 'shopping', 'meds'],
 }
 
 const KEY = 'homeboard.prefs'

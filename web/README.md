@@ -86,6 +86,9 @@ sudo systemctl restart homeboard-web
 
 Signed-in browsers stay signed in across updates and restarts.
 
+If your `/etc/homeboard-web.env` was copied before notifications were added, add `TZ=America/Chicago` (your time
+zone) to it, so reminders go out at the right local time.
+
 ## Using it
 
 Open the address, click **Sign in with Nextcloud** and approve HomeBoard in the tab that opens. Each person signs in
@@ -96,12 +99,40 @@ the week, display size, light/dark, the device name, and whose medication remind
 stores, medications, as-needed doses, chores, trash days, tabs, boards) is shared through Nextcloud.
 
 - **Medication reminders** appear while HomeBoard is open in a tab: tick the people under **Settings → This browser**
-  and switch on **Desktop notifications**. Browsers can't remind you when HomeBoard isn't open — that's what the
-  phone app is for.
+  and switch on **Desktop notifications**. To get them even when HomeBoard is closed, switch on **Notifications,
+  even when HomeBoard is closed** instead (sent by the HomeBoard server; see below).
 - **Wall display mode** (Settings → This browser) is for a computer used as a kitchen screen: full-screen medication
   alerts with a chime, back to Today after 3 minutes, and dimming at night.
 - **Board**: draw with the mouse, a pen or a touch screen; Ctrl+Z undoes your last stroke. **Save to Nextcloud** puts a
   PNG in `HomeBoard/Board pictures/`; **Download** saves one to this computer.
+
+## iPhone
+
+HomeBoard works on an iPhone as an app from the home screen (iOS 16.4 or later):
+
+1. Open the HomeBoard address in **Safari** and sign in.
+2. Tap **Share → Add to Home Screen**, then open HomeBoard from its new icon (not from Safari).
+3. **Settings → This browser**: tick whose medications this phone should be reminded about, then switch on
+   **Notifications, even when HomeBoard is closed** and allow notifications. **Send a test notification** checks it.
+
+On a phone the tabs are in a bar at the bottom: four tabs plus **More** for the rest and Settings. **Settings → This
+browser → Phone bottom bar** picks which four.
+
+Notifications (on iPhones and in Chrome, Edge or Firefox on any computer or Android phone):
+
+- **Medications**: when a dose is due for the people ticked (and for medicines that aren't for anyone in particular),
+  and again after a snooze ends. A dose already given or skipped isn't sent; one more than an hour late isn't either.
+- **Trash & recycling** (can be switched off): at 7 PM the evening before and 6:30 AM on the day, unless the bins are
+  already marked out.
+- Tapping a notification opens HomeBoard on that tab. iPhone notifications have no Taken button — mark the dose in
+  the app.
+
+The server checks every minute using the signed-in person's Nextcloud access, so it must keep running. It needs
+`TZ` set to your time zone in `/etc/homeboard-web.env` (already in the example file) and keeps two files in
+`DATA_DIR`: `vapid.json` (its own push key, made on first use — keep it, or every phone has to switch notifications
+on again) and `push.json` (which phones get what). Messages only go to the browser makers' push services (Apple,
+Google, Mozilla, Microsoft) and are encrypted so only the phone can read them. Signing out stops that browser's
+notifications.
 
 ## Signing out and security
 

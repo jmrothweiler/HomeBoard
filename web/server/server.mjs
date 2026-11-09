@@ -19,6 +19,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
+import { allowedEndpoint, sendPush, vapidKeys } from './push.mjs'
 import crypto from 'node:crypto'
 import dns from 'node:dns/promises'
 import net from 'node:net'
@@ -35,6 +36,10 @@ const SESSION_DAYS = Number(process.env.SESSION_DAYS || 180)
 const COOKIE_SECURE = (process.env.COOKIE_SECURE ?? 'true') !== 'false'
 const RAW_NC = (process.env.NEXTCLOUD_URL || '').trim().replace(/\/+$/, '')
 const ALLOW_PRIVATE_ICONS = process.env.ALLOW_PRIVATE_ICON_HOSTS === 'true'   // tests only
+const PUSH_TEST_ENDPOINTS = process.env.PUSH_TEST_ENDPOINTS === 'true'         // tests only: allow http://localhost push services
+const PUSH_EVERY_MS = Number(process.env.PUSH_EVERY_MS || 60000)
+const PUSH_SUBJECT = process.env.PUSH_SUBJECT || 'https://github.com/jmrothweiler/HomeBoard'
+const HOME_TZ = process.env.TZ || null   // set TZ in the service's environment; otherwise each device's own time zone is used
 
 if (!/^https?:\/\//.test(RAW_NC)) {
   console.error('Set NEXTCLOUD_URL to your Nextcloud address, e.g. NEXTCLOUD_URL=https://cloud.example.org')
@@ -195,10 +200,13 @@ async function api(req, res, url) {
       } catch { /* signing out locally is what matters */ }
       delete sessions[hashId(id)]
       saveSessions()
+      dropPushFor(hashId(id))
     }
     setCookie(res, 'hb_session', '', 0)
     return send(res, 200, { ok: true })
   }
+
+  if (route.startsWith('push/')) return pushApi(req, res, route)
 
   if (route === 'favicon' && req.method === 'GET') {
     if (!sessionOf(req)) return send(res, 401, { error: 'Not signed in' })
@@ -341,6 +349,119 @@ async function serveStatic(req, res, url) {
   if (req.method === 'HEAD') return res.end()
   fs.createReadStream(file).pipe(res)
 }
+
+/* ------------------------------------------------------------------ push notifications */
+// A device that turns notifications on sends its push subscription here. Every minute the server reads that
+// household's house.json (with the signed-in session's app password) and sends any medication or trash reminders
+// that are due, once each. The rules are the web app's own (src/core/push.ts, bundled into server/gen/core.mjs).
+
+const PUSH_FILE = path.join(DATA_DIR, 'push.json')
+let push = { subs: {}, sent: {} }
+try { push = { subs: {}, sent: {}, ...JSON.parse(fs.readFileSync(PUSH_FILE, 'utf8')) } } catch { /* none yet */ }
+let pushKeys = null
+const keys = () => (pushKeys ??= vapidKeys(DATA_DIR))
+
+function savePush() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true })
+    fs.writeFileSync(PUSH_FILE + '.tmp', JSON.stringify(push), { mode: 0o600 })
+    fs.renameSync(PUSH_FILE + '.tmp', PUSH_FILE)
+  } catch (e) { console.error('Could not save push subscriptions:', e.message) }
+}
+
+function dropPushFor(sessionHash) {
+  let changed = false
+  for (const [id, sub] of Object.entries(push.subs)) if (sub.session === sessionHash) { delete push.subs[id]; delete push.sent[id]; changed = true }
+  if (changed) savePush()
+}
+
+const subId = endpoint => crypto.createHash('sha256').update(endpoint).digest('hex').slice(0, 32)
+const okEndpoint = u => allowedEndpoint(u) || (PUSH_TEST_ENDPOINTS && /^http:\/\/(localhost|127\.0\.0\.1):\d+\//.test(u))
+const HOUSE_PATH = /^\/remote\.php\/dav\/files\/[^/]+\/(?:[^/]+\/)*house\.json$/
+
+async function pushApi(req, res, route) {
+  const id = cookies(req).hb_session
+  const s = id && sessions[hashId(id)]
+  if (!s) return send(res, 401, { error: 'Not signed in' })
+  if (route === 'push/key' && req.method === 'GET') return send(res, 200, { publicKey: keys().publicKey })
+  if (req.method !== 'POST') return send(res, 405, { error: 'Method not allowed' })
+  let b
+  try { b = JSON.parse((await readBody(req, 64 * 1024)).toString('utf8')) } catch { return send(res, 400, { error: 'Bad request' }) }
+  const endpoint = String(b?.subscription?.endpoint ?? b?.endpoint ?? '')
+  if (!okEndpoint(endpoint)) return send(res, 400, { error: "That isn't a push service HomeBoard knows." })
+  const sid = subId(endpoint)
+
+  if (route === 'push/subscribe') {
+    const k = b.subscription?.keys ?? {}
+    const houseUrl = String(b.houseUrl ?? '')
+    if (!k.p256dh || !k.auth || !HOUSE_PATH.test(houseUrl)) return send(res, 400, { error: 'Bad subscription' })
+    const plan = b.plan ?? {}
+    push.subs[sid] = {
+      session: hashId(id), endpoint, keys: { p256dh: String(k.p256dh), auth: String(k.auth) }, houseUrl,
+      plan: { meds: plan.meds !== false, trash: plan.trash !== false, members: Array.isArray(plan.members) ? plan.members.map(String).slice(0, 50) : [] },
+      tz: typeof b.tz === 'string' && /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/.test(b.tz) ? b.tz : null,
+      device: typeof b.device === 'string' ? b.device.slice(0, 60) : '', updated: Date.now(),
+    }
+    push.sent[sid] ??= {}
+    savePush()
+    return send(res, 200, { ok: true })
+  }
+  if (route === 'push/unsubscribe') {
+    if (push.subs[sid]?.session === hashId(id)) { delete push.subs[sid]; delete push.sent[sid]; savePush() }
+    return send(res, 200, { ok: true })
+  }
+  if (route === 'push/test') {
+    const sub = push.subs[sid]
+    if (!sub || sub.session !== hashId(id)) return send(res, 404, { error: 'Turn notifications on first.' })
+    const code = await sendPush(sub, { title: 'HomeBoard', body: 'Notifications are working on this device.', url: '/#settings', tag: 'test' }, keys(), PUSH_SUBJECT)
+    if (code === 404 || code === 410) { delete push.subs[sid]; savePush() }
+    return code >= 200 && code < 300 ? send(res, 200, { ok: true }) : send(res, 502, { error: `The push service answered ${code}.` })
+  }
+  return send(res, 404, { error: 'Unknown request' })
+}
+
+let core = null, coreProblem = false
+async function pushTick() {
+  const subs = Object.entries(push.subs)
+  if (!subs.length) return
+  try { core ??= await import('./gen/core.mjs') } catch (e) {
+    if (!coreProblem) console.error('Push notifications are off: run "npm run build" to make server/gen/core.mjs.', e.message)
+    coreProblem = true
+    return
+  }
+  const houses = new Map()   // one read of each house file per tick
+  let changed = false
+  for (const [sid, sub] of subs) {
+    const s = sessions[sub.session]
+    if (!s) { delete push.subs[sid]; delete push.sent[sid]; changed = true; continue }
+    const key = sub.session + ' ' + sub.houseUrl
+    if (!houses.has(key)) {
+      houses.set(key, (async () => {
+        const r = await fetch(NC_BASE + sub.houseUrl, { headers: { Authorization: basic(s), 'User-Agent': UA, 'Cache-Control': 'no-cache' } })
+        return r.ok ? r.text() : null
+      })().catch(() => null))
+    }
+    const text = await houses.get(key)
+    if (!text) continue
+    if (!HOME_TZ && sub.tz) process.env.TZ = sub.tz
+    let due = []
+    try { due = core.remindersFromText(text, new Date(), sub.plan) } catch (e) { console.error('Push: could not read the house file:', e.message); continue }
+    const sent = (push.sent[sid] ??= {})
+    for (const r of due) {
+      if (sent[r.key]) continue
+      sent[r.key] = Date.now(); changed = true
+      try {
+        const code = await sendPush(sub, { title: r.title, body: r.body, url: r.url, tag: r.key }, keys(), PUSH_SUBJECT)
+        if (code === 404 || code === 410) { delete push.subs[sid]; delete push.sent[sid]; break }
+        if (code >= 400) console.error(`Push: the push service answered ${code}`)
+      } catch (e) { console.error('Push failed:', e.message) }
+    }
+    for (const [k, t] of Object.entries(sent)) if (Date.now() - t > 3 * 86400000) { delete sent[k]; changed = true }
+  }
+  if (!HOME_TZ) delete process.env.TZ
+  if (changed) savePush()
+}
+setInterval(() => { pushTick().catch(e => console.error('Push:', e.message)) }, PUSH_EVERY_MS).unref()
 
 /* ------------------------------------------------------------------ server */
 

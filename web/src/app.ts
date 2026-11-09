@@ -21,7 +21,7 @@ import type { Repeat } from './core/repeat'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
 import type { PrnDose, PrnMed } from './core/asNeeded'
 import { DEFAULT_WEATHER_PLACE, forecastUrl, geocodeUrl, parseForecast, parseGeocode, type Forecast, type WeatherPlace } from './core/weather'
-import { NC_PREFIX, fetchFavicon, getSession, http, imagePixels, loginPoll, loginStart, logout, toPng, whenSignedOut } from './net'
+import { NC_PREFIX, fetchFavicon, getSession, http, imagePixels, loginPoll, loginStart, logout, pushKey, pushSubscribe, pushTest, pushUnsubscribe, toPng, whenSignedOut } from './net'
 
 export type ListKind = 'todo' | 'grocery'
 export const AISLES = ['Produce', 'Dairy', 'Meat & Fish', 'Bakery', 'Pantry', 'Frozen', 'Drinks', 'Household', 'Personal care']
@@ -144,7 +144,7 @@ export async function start() {
     dav = new DavClient(http, NC_PREFIX, s.ncPath ?? '')
     cookbook = new Cookbook(http, NC_PREFIX)
     set({ ready: true, signedIn: s.signedIn, login: s.login ?? null, nextcloud: s.nextcloud })
-    if (s.signedIn) refresh(true)
+    if (s.signedIn) { refresh(true); if (state.prefs.push) updatePushPlan() }
   } catch (e) {
     set({ ready: true, problem: (e as Error).message })
   }
@@ -859,4 +859,70 @@ export function setWeatherPlace(p: WeatherPlace) {
     set({ forecast: null, forecastAt: null })
     await loadWeather(true)
   })
+}
+
+/* ------------------------------------------------------------------ notifications from the server (Web Push) */
+
+/** Whether this device can get notifications while HomeBoard is closed: 'ok', or on an iPhone or iPad,
+ *  'add-to-home' until HomeBoard is opened from the home screen; otherwise 'unsupported'. */
+export function pushSupport(): 'ok' | 'add-to-home' | 'unsupported' {
+  if (typeof navigator === 'undefined') return 'unsupported'
+  if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) return 'ok'
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  const fromHome = matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true
+  return apple && !fromHome ? 'add-to-home' : 'unsupported'
+}
+
+const b64uBytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0))
+
+async function currentPush(): Promise<PushSubscription | null> {
+  if (pushSupport() !== 'ok') return null
+  const reg = await navigator.serviceWorker.ready
+  return reg.pushManager.getSubscription()
+}
+
+async function sendPushPlan(sub?: PushSubscription | null) {
+  sub ??= await currentPush()
+  if (!sub) return
+  const houseUrl = (await dav.fileUrl(houseStore().path)).replace(new RegExp('^' + NC_PREFIX), '')
+  await pushSubscribe({
+    subscription: sub.toJSON(), houseUrl, device: state.prefs.deviceName,
+    plan: { meds: true, trash: state.prefs.pushTrash, members: state.prefs.remindMembers },
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  })
+}
+
+/** Tells the server what this device wants to hear about (after the people or the trash choice changes). */
+export function updatePushPlan() { if (state.prefs.push) sendPushPlan().catch(e => console.warn('Push:', (e as Error).message)) }
+
+/** Turns server notifications on or off for this device. */
+export async function setPush(on: boolean) {
+  try {
+    if (!on) {
+      const sub = await currentPush()
+      if (sub) { await pushUnsubscribe(sub.endpoint).catch(() => {}); await sub.unsubscribe() }
+      setPrefs({ push: false })
+      return
+    }
+    const perm = await Notification.requestPermission()
+    if (perm !== 'granted') {
+      toast(perm === 'denied' ? 'Notifications are blocked for HomeBoard. Allow them in the phone or browser settings.' : 'Notifications were not turned on.')
+      return
+    }
+    const reg = await navigator.serviceWorker.ready
+    const { publicKey } = await pushKey()
+    const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(publicKey) })
+    await sendPushPlan(sub)
+    setPrefs({ push: true })
+    toast('Notifications are on for this device')
+  } catch (e) { toast(`Couldn't turn notifications on: ${(e as Error).message}`) }
+}
+
+export async function sendTestPush() {
+  try {
+    const sub = await currentPush()
+    if (!sub) throw new Error('Turn notifications on first.')
+    await pushTest(sub.endpoint)
+    toast('Test sent — it should arrive in a few seconds.')
+  } catch (e) { toast((e as Error).message) }
 }
