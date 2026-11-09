@@ -79,12 +79,15 @@ server {
 
 ```sh
 cd /opt/homeboard
-sudo -u homeboard git pull
+sudo -u homeboard git pull --tags
 cd web && sudo -u homeboard npm ci && sudo -u homeboard npm run build
 sudo systemctl restart homeboard-web
 ```
 
 Signed-in browsers stay signed in across updates and restarts.
+
+Settings → Nextcloud shows the version that's running, matching the Android app's numbers: "1.0.23", or
+"1.0.23 + 2 changes (f46f131)" when it includes web changes made after that release.
 
 If your `/etc/homeboard-web.env` was copied before notifications were added, add `TZ=America/Chicago` (your time
 zone) to it, so reminders go out at the right local time.
