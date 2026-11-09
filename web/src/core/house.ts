@@ -5,7 +5,7 @@
  */
 import {
   addDays, atTime, daysBetween, dayOfMonth, isoDow, isValidDate, monthLength, monthsBetween, parseStamp,
-  stamp, today, weeksBetween, ymd, type LocalDate, firstOfMonth, hhmm,
+  stamp, today, weeksBetween, ymd, type LocalDate, firstOfMonth, hhmm, monthShort,
 } from './dates'
 import { uuid } from './dav'
 import type { WeatherPlace } from './weather'
@@ -18,7 +18,14 @@ export interface Med {
   days: number[]                   // ISO 1 = Monday … 7 = Sunday
   notes: string | null; active: boolean
   created: LocalDate               // "0001-01-01"-ish when unknown
+  start?: LocalDate | null         // first day, for a medicine taken for a set time (none = from when it was added)
+  end?: LocalDate | null           // last day (none = ongoing)
 }
+
+/** Whether a medicine's doses fall on a day: from the first day (or when it was added) up to the last day, if any. */
+export const medRunsOn = (m: Med, day: LocalDate) => day >= (m.start ?? m.created) && (!m.end || day <= m.end)
+/** A date-range medicine past its last day. */
+export const medFinished = (m: Med, today: LocalDate) => !!m.end && today > m.end
 export type DoseState = 'taken' | 'skipped' | 'snoozed'
 export interface DoseLog { state: DoseState; at: Date; by: string | null; snoozeUntil: Date | null }
 export interface GroceryUse { text: string; aisle: string | null; count: number; last: Date | null; store: string | null }
@@ -106,7 +113,8 @@ export function houseFromJson(text: string): House {
     let days = Array.from(new Set(arr(o.days).filter((d): d is number => typeof d === 'number').map(Math.trunc).filter(d => d >= 1 && d <= 7))).sort()
     if (!days.length) days = [1, 2, 3, 4, 5, 6, 7]
     return [{ id, memberId: str(o, 'memberId'), name: str(o, 'name') ?? '?', dose: str(o, 'dose'), times, days,
-      notes: str(o, 'notes'), active: bool(o, 'active', true), created: dateOr(str(o, 'created'), MIN_DATE) }]
+      notes: str(o, 'notes'), active: bool(o, 'active', true), created: dateOr(str(o, 'created'), MIN_DATE),
+      start: isValidDate(str(o, 'start')) ? str(o, 'start') : null, end: isValidDate(str(o, 'end')) ? str(o, 'end') : null }]
   })
   for (const [k, v] of Object.entries(obj(root.log))) {
     const o = obj(v)
@@ -168,7 +176,8 @@ export function houseToJson(h: House): string {
   m.version = 1
   m.members = h.members.map(x => ({ id: x.id, name: x.name, color: x.color }))
   m.meds = h.meds.map(x => ({ id: x.id, memberId: x.memberId, name: x.name, dose: x.dose, times: x.times,
-    days: [...x.days].sort(), notes: x.notes, active: x.active, created: x.created === MIN_DATE ? '-999999999-01-01' : x.created }))
+    days: [...x.days].sort(), notes: x.notes, active: x.active, created: x.created === MIN_DATE ? '-999999999-01-01' : x.created,
+    start: x.start ?? null, end: x.end ?? null }))
   m.log = Object.fromEntries(sortedEntries(h.log).map(([k, l]) => [k, { state: l.state, at: stamp(l.at), by: l.by, snoozeUntil: l.snoozeUntil ? stamp(l.snoozeUntil) : null }]))
   m.stores = h.stores.map(s => ({ id: s.id, name: s.name, color: s.color, website: s.website, icon: s.icon }))
   m.chores = h.chores.map(c => ({ id: c.id, name: c.name, memberIds: c.memberIds, rotate: c.rotate, freq: c.freq,
@@ -245,7 +254,7 @@ export const ALERT_WINDOW_MINUTES = 240
 export function dosesForDay(h: House, day: LocalDate, now: Date): Dose[] {
   const out: Dose[] = []
   for (const m of h.meds) {
-    if (!m.active || !m.days.includes(isoDow(day)) || day < m.created) continue
+    if (!m.active || !m.days.includes(isoDow(day)) || !medRunsOn(m, day)) continue
     for (const slot of m.times) {
       const at = atTime(day, slot)
       const lg = h.log[logKey(m.id, day, slot)] ?? null
@@ -260,6 +269,27 @@ export function dosesForDay(h: House, day: LocalDate, now: Date): Dose[] {
     }
   }
   return out.sort((a, b) => a.slot.localeCompare(b.slot) || a.med.name.localeCompare(b.med.name))
+}
+
+/** For a date range: how many days, how many doses, and when the last dose is. */
+export function medCourse(start: LocalDate, end: LocalDate, weekdays: number[], times: string[]): { days: number; doses: number; last: Date | null } {
+  if (end < start) return { days: 0, doses: 0, last: null }
+  let n = 0, lastDay: LocalDate | null = null
+  for (let d = start; d <= end; d = addDays(d, 1)) if (weekdays.includes(isoDow(d))) { n += times.length; lastDay = d }
+  const lastTime = [...times].sort().pop()
+  return { days: daysBetween(start, end) + 1, doses: n, last: lastDay && lastTime ? atTime(lastDay, lastTime) : null }
+}
+
+/** "Nov 9 – Nov 18 · 10 days left", "Starts Nov 12 · 5 days", "… · last day today", "Oct 20 – Oct 29" (finished); null if ongoing. */
+export function medRangeTag(m: Med, today: LocalDate): string | null {
+  if (!m.end) return null
+  const start = m.start ?? m.created, end = m.end
+  const md = (d: LocalDate) => `${monthShort(d)} ${dayOfMonth(d)}`
+  const total = daysBetween(start, end) + 1
+  if (today > end) return `${md(start)} – ${md(end)}`
+  if (today < start) return `Starts ${md(start)} · ${total} ${total === 1 ? 'day' : 'days'}`
+  if (today === end) return `${md(start)} – ${md(end)} · last day today`
+  return `${md(start)} – ${md(end)} · ${daysBetween(today, end) + 1} days left`
 }
 
 /** Doses needing attention now, including late-evening ones from yesterday. */

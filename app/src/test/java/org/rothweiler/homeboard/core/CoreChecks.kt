@@ -21,7 +21,7 @@ object CoreChecks {
 
     fun runAll(): Int {
         count = 0
-        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport()
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport(); medRange()
         return count
     }
 
@@ -215,6 +215,27 @@ END:VCALENDAR
                 else -> HttpResult(405, emptyMap(), "")
             }
         }
+    }
+
+    fun medRange() {
+        val now = LocalDateTime.of(2026, 11, 9, 10, 0)
+        val amox = Med("am", "leo", "Amoxicillin", "5 mL", listOf("08:00", "20:00"), (1..7).toSet(), null, true, LocalDate.of(2026, 11, 1),
+            start = LocalDate.of(2026, 11, 9), end = LocalDate.of(2026, 11, 18))
+        val h = House(meds = listOf(amox))
+        eq(Doses.forDay(h, LocalDate.of(2026, 11, 8), now).size, 0, "nothing before the first day")
+        eq(Doses.forDay(h, LocalDate.of(2026, 11, 18), now).size, 2, "doses on the last day")
+        eq(Doses.forDay(h, LocalDate.of(2026, 11, 19), now).size, 0, "nothing after the last day")
+        eq(Doses.course(amox.start!!, amox.end!!, amox.days, amox.times), Doses.Course(10, 20, LocalDateTime.of(2026, 11, 18, 20, 0)), "course")
+        eq(Doses.course(LocalDate.of(2026, 11, 9), LocalDate.of(2026, 11, 15), setOf(1, 3, 5), listOf("08:00")).doses, 3, "course on some weekdays")
+        eq(Doses.rangeTag(amox, LocalDate.of(2026, 11, 9)), "Nov 9 – Nov 18 · 10 days left", "days left")
+        eq(Doses.rangeTag(amox, LocalDate.of(2026, 11, 5)), "Starts Nov 9 · 10 days", "not started")
+        eq(Doses.rangeTag(amox, LocalDate.of(2026, 11, 18)), "Nov 9 – Nov 18 · last day today", "last day")
+        eq(Doses.rangeTag(amox, LocalDate.of(2026, 11, 20)), "Nov 9 – Nov 18", "finished")
+        check(amox.finished(LocalDate.of(2026, 11, 19)) && !amox.finished(LocalDate.of(2026, 11, 18)), "finished after the last day")
+        eq(Doses.rangeTag(amox.copy(end = null), LocalDate.of(2026, 11, 9)), null, "ongoing")
+        val back = House.fromJson(h.toJson()).meds.single()
+        eq(back.start to back.end, amox.start to amox.end, "dates round trip")
+        eq(House.fromJson(House(meds = listOf(amox.copy(start = null, end = null))).toJson()).meds.single().end, null, "ongoing round trip")
     }
 
     fun medExport() {

@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { deleteMed, dosesToday, logDose, saveMed, useApp } from '../app'
-import { addDays, shortDate, today, ymd } from '../core/dates'
-import { dosesForDay, memberById, newId, type Med } from '../core/house'
+import { addDays, clock, shortDate, today, ymd, type LocalDate } from '../core/dates'
+import { dosesForDay, medCourse, medFinished, medRangeTag, memberById, newId, type Med } from '../core/house'
 import { Btn, C, Chip, Dialog, DoseRow, Empty, MemberTag, Section, Switch, slot } from './common'
 import type { PrnDose, PrnMed } from '../core/asNeeded'
 import { GiveDoseDialog, PrnCard, PrnLogCard, PrnMedDialog } from './AsNeeded'
@@ -19,6 +19,25 @@ export function MedsScreen() {
   const [prnMed, setPrnMed] = useState<PrnMed | null | 'new'>(null)
   const doses = dosesToday()
   const t = ymd(s.now)
+  const sortedMeds = [...s.house.meds].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+  const MedRow = ({ m, finished = false }: { m: Med; finished?: boolean }) => {
+    const tag = medRangeTag(m, t)
+    return (
+      <div class="row click" style={finished ? { opacity: .55 } : undefined} onClick={() => setEditing(m)}>
+        <div class="grow">
+          <div class="t" style={m.active ? undefined : { color: 'var(--faint)' }}>{m.name}{m.dose && <span style={{ color: 'var(--muted)' }}> · {m.dose}</span>}</div>
+          <div class="s">
+            <MemberTag m={memberById(s.house, m.memberId)} />
+            <span>{m.times.map(slot).join(', ')}</span>
+            <span>{daysSummary(m.days)}</span>
+            {!m.active && <span style={{ color: 'var(--warn)' }}>Paused</span>}
+          </div>
+          {m.notes && <div class="s">{m.notes}</div>}
+        </div>
+        {tag && <span class={finished ? 'rangetag done' : 'rangetag'}>{tag}</span>}
+      </div>
+    )
+  }
   const history = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(t, -i)).map(d => [d, dosesForDay(s.house, d, s.now)] as const).filter(([, l]) => l.length)
   return (
     <>
@@ -66,19 +85,9 @@ export function MedsScreen() {
         <PrnLogCard onEdit={d => setGive({ med: null, dose: d })} />
         <Section title="Schedule" color={C.meds}>
           {!s.house.meds.length && <Empty>No medications yet. Add one to get reminders.</Empty>}
-          {[...s.house.meds].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())).map(m => (
-            <div key={m.id} class="row click" onClick={() => setEditing(m)}>
-              <div class="grow">
-                <div class="t" style={m.active ? undefined : { color: 'var(--faint)' }}>{m.name}{m.dose && <span style={{ color: 'var(--muted)' }}> · {m.dose}</span>}</div>
-                <div class="s">
-                  <MemberTag m={memberById(s.house, m.memberId)} />
-                  <span>{m.times.map(slot).join(', ')}</span>
-                  <span>{daysSummary(m.days)}</span>
-                  {!m.active && <span style={{ color: 'var(--warn)' }}>Paused</span>}
-                </div>
-              </div>
-            </div>
-          ))}
+          {sortedMeds.filter(m => !medFinished(m, t)).map(m => <MedRow key={m.id} m={m} />)}
+          {sortedMeds.some(m => medFinished(m, t)) && <div class="label" style={{ '--c': 'var(--muted)', marginTop: '.8rem' }}>Finished</div>}
+          {sortedMeds.filter(m => medFinished(m, t)).map(m => <MedRow key={m.id} m={m} finished />)}
         </Section>
         </div>
       </div>
@@ -102,13 +111,20 @@ function MedDialog({ med, onClose }: { med: Med | null; onClose: () => void }) {
   const [notes, setNotes] = useState(med?.notes ?? '')
   const [active, setActive] = useState(med?.active ?? true)
   const [newTime, setNewTime] = useState('20:00')
+  const [ranged, setRanged] = useState(!!med?.end)
+  const [start, setStart] = useState<LocalDate>(med?.start ?? (med?.end ? med.created : today()))
+  const [end, setEnd] = useState<LocalDate>(med?.end ?? addDays(today(), 9))
   const [error, setError] = useState<string | null>(null)
+  const course = ranged && start && end ? medCourse(start, end, days, times) : null
+  const lastText = course?.last ? `${shortDate(ymd(course.last))} at ${clock(course.last)}` : null
   const save = () => {
-    const e = !name.trim() ? 'Enter the medication name.' : !times.length ? 'Add at least one reminder time.' : !days.length ? 'Pick at least one day.' : null
+    const e = !name.trim() ? 'Enter the medication name.' : !times.length ? 'Add at least one reminder time.' : !days.length ? 'Pick at least one day.'
+      : ranged && (!start || !end) ? 'Pick the first and last day.' : ranged && end < start ? 'The last day has to be on or after the first day.' : null
     setError(e)
     if (e) return
     saveMed({ id: med?.id ?? newId(), memberId: who || null, name: name.trim(), dose: dose.trim() || null, times: Array.from(new Set(times)).sort(),
-      days: [...days].sort(), notes: notes.trim() || null, active, created: med?.created ?? today() })
+      days: [...days].sort(), notes: notes.trim() || null, active, created: med?.created ?? today(),
+      start: ranged ? start : null, end: ranged ? end : null })
     onClose()
   }
   return (
@@ -132,6 +148,25 @@ function MedDialog({ med, onClose }: { med: Med | null; onClose: () => void }) {
         </div>
         <label class="lbl">Days</label>
         <div class="chips">{WEEK.map(([n, l]) => <Chip key={n} color={C.meds} on={days.includes(n)} onClick={() => setDays(days.includes(n) ? days.filter(x => x !== n) : [...days, n])}>{l}</Chip>)}</div>
+        <label class="lbl">How long</label>
+        <div class="chips">
+          <Chip color={C.meds} on={!ranged} onClick={() => setRanged(false)}>Ongoing</Chip>
+          <Chip color={C.meds} on={ranged} onClick={() => setRanged(true)}>Date range</Chip>
+        </div>
+        {ranged && <>
+          <div class="hrow">
+            <label class="grow"><span class="lbl" style={{ fontSize: '.8rem', color: 'var(--muted)' }}>First day</span>
+              <input class="field" type="date" aria-label="First day" value={start} onInput={e => setStart(e.currentTarget.value)} /></label>
+            <label class="grow"><span class="lbl" style={{ fontSize: '.8rem', color: 'var(--muted)' }}>Last day</span>
+              <input class="field" type="date" aria-label="Last day" min={start} value={end} onInput={e => setEnd(e.currentTarget.value)} /></label>
+          </div>
+          <div class="chips">
+            {[5, 7, 10, 14, 30].map(n => <Chip key={n} color={C.meds} dashed on={!!start && end === addDays(start, n - 1)} onClick={() => start && setEnd(addDays(start, n - 1))}>{n} days</Chip>)}
+          </div>
+          {course && <div style={{ color: course.days ? 'var(--muted)' : 'var(--bad)', fontSize: '.9rem' }}>
+            {course.days ? `${course.days} ${course.days === 1 ? 'day' : 'days'} · ${course.doses} ${course.doses === 1 ? 'dose' : 'doses'}${lastText ? ` · last dose ${lastText}` : ''}` : 'The last day has to be on or after the first day.'}
+          </div>}
+        </>}
         <input class="field" placeholder="Instructions (e.g. with food)" aria-label="Instructions" value={notes} onInput={e => setNotes(e.currentTarget.value)} />
         {med && <label class="hrow"><span class="grow">Reminders on</span><Switch on={active} onChange={setActive} color={C.meds} label="Reminders on" /></label>}
         {error && <div style={{ color: 'var(--bad)', fontWeight: 600 }}>{error}</div>}

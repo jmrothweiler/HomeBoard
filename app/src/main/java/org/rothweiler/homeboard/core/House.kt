@@ -24,7 +24,15 @@ data class Med(
     val notes: String?,
     val active: Boolean,
     val created: LocalDate,
-)
+    val start: LocalDate? = null,  // first day, for a medicine taken for a set time (null = from when it was added)
+    val end: LocalDate? = null,    // last day (null = ongoing)
+) {
+    /** Whether doses fall on [day]: from the first day (or when it was added) up to the last day, if any. */
+    fun runsOn(day: LocalDate) = day >= (start ?: created) && (end == null || day <= end)
+
+    /** A date-range medicine past its last day. */
+    fun finished(today: LocalDate) = end != null && today > end
+}
 
 enum class DoseState { TAKEN, SKIPPED, SNOOZED }
 
@@ -69,7 +77,7 @@ data class House(
             linkedMapOf(
                 "id" to it.id, "memberId" to it.memberId, "name" to it.name, "dose" to it.dose,
                 "times" to it.times, "days" to it.days.sorted(), "notes" to it.notes, "active" to it.active,
-                "created" to it.created.toString(),
+                "created" to it.created.toString(), "start" to it.start?.toString(), "end" to it.end?.toString(),
             )
         }
         m["log"] = log.toSortedMap().mapValues { (_, l) ->
@@ -114,6 +122,8 @@ data class House(
                             .ifEmpty { (1..7).toSet() },
                         notes = o.str("notes"), active = o.bool("active", true),
                         created = o.str("created")?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.MIN,
+                        start = o.str("start")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                        end = o.str("end")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                     )
                 },
                 log = root["log"].obj().mapNotNull { (k, v) ->
@@ -206,7 +216,7 @@ object Doses {
     fun forDay(house: House, day: LocalDate, now: LocalDateTime): List<Dose> {
         val out = mutableListOf<Dose>()
         for (m in house.meds) {
-            if (!m.active || day.dayOfWeek.value !in m.days || day < m.created) continue
+            if (!m.active || day.dayOfWeek.value !in m.days || !m.runsOn(day)) continue
             for (slot in m.times) {
                 val at = day.atTime(LocalTime.parse(slot))
                 val lg = house.log[House.logKey(m.id, day, slot)]
@@ -225,6 +235,36 @@ object Doses {
     }
 
     /** Doses needing attention now, including late-evening ones from yesterday. */
+    /** For a date range: how many days, how many doses, and when the last dose is. */
+    data class Course(val days: Int, val doses: Int, val last: LocalDateTime?)
+
+    fun course(start: LocalDate, end: LocalDate, weekdays: Set<Int>, times: List<String>): Course {
+        if (end < start) return Course(0, 0, null)
+        var n = 0
+        var lastDay: LocalDate? = null
+        var d = start
+        while (d <= end) {
+            if (d.dayOfWeek.value in weekdays) { n += times.size; lastDay = d }
+            d = d.plusDays(1)
+        }
+        val last = lastDay?.let { day -> times.maxOrNull()?.let { day.atTime(LocalTime.parse(it)) } }
+        return Course(ChronoUnit.DAYS.between(start, end).toInt() + 1, n, last)
+    }
+
+    /** "Nov 9 – Nov 18 · 10 days left", "Starts Nov 12 · 5 days", "Last day today", "Oct 20 – Oct 29" (finished); null if ongoing. */
+    fun rangeTag(m: Med, today: LocalDate): String? {
+        val end = m.end ?: return null
+        val start = m.start ?: m.created
+        val md = java.time.format.DateTimeFormatter.ofPattern("MMM d")
+        val total = ChronoUnit.DAYS.between(start, end) + 1
+        return when {
+            today > end -> "${start.format(md)} – ${end.format(md)}"
+            today < start -> "Starts ${start.format(md)} · $total ${if (total == 1L) "day" else "days"}"
+            today == end -> "${start.format(md)} – ${end.format(md)} · last day today"
+            else -> { val left = ChronoUnit.DAYS.between(today, end) + 1; "${start.format(md)} – ${end.format(md)} · $left days left" }
+        }
+    }
+
     fun due(house: House, now: LocalDateTime): List<Dose> =
         (forDay(house, now.toLocalDate().minusDays(1), now) + forDay(house, now.toLocalDate(), now))
             .filter { it.status == DoseStatus.DUE }

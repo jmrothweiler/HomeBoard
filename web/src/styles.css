@@ -374,3 +374,9 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 /* Today: shopping grouped by store */
 .shopgroups { display: flex; flex-direction: column; gap: .7rem; padding: .3rem 0 .3rem; }
 .shopgroup > .label { margin: 0 0 .35rem; }
+
+/* Meds: a medicine's dates (date-range medicines) */
+.rangetag { font-size: .78rem; font-weight: 700; padding: .15rem .5rem; border-radius: 8px; white-space: nowrap; flex: none;
+  background: color-mix(in srgb, var(--meds) 14%, transparent); color: var(--meds); }
+@media (max-width: 640px) { .row:has(> .rangetag) { flex-wrap: wrap; row-gap: .3rem; } .row:has(> .rangetag) > .grow { flex-basis: 100%; } }
+.rangetag.done { background: color-mix(in srgb, var(--faint) 18%, transparent); color: var(--muted); }

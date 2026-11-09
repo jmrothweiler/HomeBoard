@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyHouse, withLog, withPrnDose, type House, type Med } from '../src/core/house'
+import { dosesForDay, emptyHouse, houseFromJson, houseToJson, medCourse, medFinished, medRangeTag, withLog, withPrnDose, type House, type Med } from '../src/core/house'
 import { exportCsv, exportFileName, exportHtml, exportRows, type MedExportOptions } from '../src/core/medExport'
 import type { PrnMed } from '../src/core/asNeeded'
 
@@ -39,5 +39,30 @@ describe('medications-given export', () => {
     expect(html).toContain('Nov 1 – Nov 9, 2026')
     expect(html).not.toContain('<th>Person</th>')
     expect(exportFileName(h, o)).toBe('homeboard-medications-leo-2026-11-01-to-2026-11-09')
+  })
+})
+
+describe('medications for a date range', () => {
+  const amox: Med = { id: 'am', memberId: 'leo', name: 'Amoxicillin', dose: '5 mL', times: ['08:00', '20:00'], days: [1, 2, 3, 4, 5, 6, 7], notes: null, active: true,
+    created: '2026-11-01', start: '2026-11-09', end: '2026-11-18' }
+  const now = new Date(2026, 10, 9, 10, 0)
+  const h: House = { ...emptyHouse(), meds: [amox] }
+  it('only has doses between the dates', () => {
+    expect(dosesForDay(h, '2026-11-08', now).length).toBe(0)
+    expect(dosesForDay(h, '2026-11-18', now).length).toBe(2)
+    expect(dosesForDay(h, '2026-11-19', now).length).toBe(0)
+    expect(medCourse('2026-11-09', '2026-11-18', amox.days, amox.times)).toEqual({ days: 10, doses: 20, last: new Date(2026, 10, 18, 20, 0) })
+    expect(medCourse('2026-11-09', '2026-11-15', [1, 3, 5], ['08:00']).doses).toBe(3)
+  })
+  it('describes the dates', () => {
+    expect(medRangeTag(amox, '2026-11-09')).toBe('Nov 9 – Nov 18 · 10 days left')
+    expect(medRangeTag(amox, '2026-11-05')).toBe('Starts Nov 9 · 10 days')
+    expect(medRangeTag(amox, '2026-11-18')).toBe('Nov 9 – Nov 18 · last day today')
+    expect(medRangeTag(amox, '2026-11-20')).toBe('Nov 9 – Nov 18')
+    expect([medFinished(amox, '2026-11-19'), medFinished(amox, '2026-11-18')]).toEqual([true, false])
+    expect(medRangeTag({ ...amox, end: null }, '2026-11-09')).toBe(null)
+    const back = houseFromJson(houseToJson(h)).meds[0]
+    expect([back.start, back.end]).toEqual(['2026-11-09', '2026-11-18'])
+    expect(houseFromJson(houseToJson({ ...h, meds: [{ ...amox, start: null, end: null }] })).meds[0].end).toBe(null)
   })
 })
