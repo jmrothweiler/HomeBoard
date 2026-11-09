@@ -17,6 +17,7 @@ import { Cookbook, Ingredients, type Ingredient, type Recipe, type RecipeStub } 
 import { emptyBoard, applyOp, newBoardId, drawBoard, BOARD_ASPECT, type Board, type BoardOp } from './core/board'
 import { BoardStore, HouseStore } from './core/stores'
 import { dominantColor } from './core/color'
+import type { Repeat } from './core/repeat'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
 import type { PrnDose, PrnMed } from './core/asNeeded'
 import { DEFAULT_WEATHER_PLACE, forecastUrl, geocodeUrl, parseForecast, parseGeocode, type Forecast, type WeatherPlace } from './core/weather'
@@ -289,9 +290,9 @@ function setCategories(v: ICalComponent, cats: string[]) {
 
 /* ---------------------------------------------------------------- events */
 
-export function addEvent(cal: CalendarInfo, title: string, start: Date, end: Date, allDay: boolean, location: string, notes: string) {
+export function addEvent(cal: CalendarInfo, title: string, start: Date, end: Date, allDay: boolean, location: string, notes: string, repeat: Repeat | null = null) {
   return act('Event added', async () => {
-    await dav.createEvent(cal, title.trim(), start, end, allDay, location.trim() || null, notes.trim() || null)
+    await dav.createEvent(cal, title.trim(), start, end, allDay, location.trim() || null, notes.trim() || null, {}, repeat)
     await Promise.all([loadToday(), loadMonth()])
   })
 }

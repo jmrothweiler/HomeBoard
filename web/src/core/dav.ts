@@ -1,4 +1,5 @@
 /* Minimal CalDAV + WebDAV client for Nextcloud (port of the Android app's Dav.kt). */
+import { localStamp, rrule, vtimezone, type Repeat } from './repeat'
 import { ICal, ICalComponent } from './ical'
 import { ymd, type LocalDate } from './dates'
 import { parseXml, type XNode } from './xml'
@@ -289,7 +290,7 @@ export class DavClient {
   newObjectHref(cal: CalendarInfo, uid: string) { return cal.href.replace(/\/+$/, '') + '/' + enc(uid) + '.ics' }
 
   async createEvent(cal: CalendarInfo, title: string, start: Date, end: Date, allDay: boolean,
-                    location: string | null, notes: string | null, extra: Record<string, string> = {}): Promise<string> {
+                    location: string | null, notes: string | null, extra: Record<string, string> = {}, repeat: Repeat | null = null): Promise<string> {
     const uid = uuid()
     const ev = new ICalComponent('VEVENT')
     const now = ICal.utc(new Date())
@@ -300,15 +301,23 @@ export class DavClient {
     if (allDay) {
       ev.set('DTSTART', ICal.date(ymd(start)), { VALUE: 'DATE' })
       ev.set('DTEND', ICal.date(ymd(end)), { VALUE: 'DATE' })
+    } else if (repeat) {
+      // Local time with the time zone, so a repeating 5:30 PM event stays at 5:30 PM after the clocks change.
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      ev.set('DTSTART', localStamp(start), { TZID: zone })
+      ev.set('DTEND', localStamp(end), { TZID: zone })
     } else {
       ev.set('DTSTART', ICal.utc(start))
       ev.set('DTEND', ICal.utc(end))
     }
+    if (repeat) ev.set('RRULE', rrule(repeat, ymd(start), allDay))
     ev.setText('LOCATION', location)
     ev.setText('DESCRIPTION', notes)
     for (const [k, v] of Object.entries(extra)) ev.setText(k, v)
     const href = this.newObjectHref(cal, uid)
-    await this.putCalendarObject(href, ICal.serialize(wrap(ev)), null, true)
+    const vcal = wrap(ev)
+    if (repeat && !allDay) vcal.children.unshift(vtimezone())
+    await this.putCalendarObject(href, ICal.serialize(vcal), null, true)
     return href
   }
 

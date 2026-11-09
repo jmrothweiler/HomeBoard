@@ -3,10 +3,11 @@ import {
   addEvent, calendarFor, chooseWeekView, deleteEvent, monthGridStart, showMonth, showWeek, useApp, writableEventCalendars, mealsCal,
 } from '../app'
 import {
-  addDays, atStart, atTime, clock, dayOfMonth, dayShort, firstOfMonth, hhmm, monthName, monthShort, shortDate, today, ymd, type LocalDate,
+  addDays, atStart, atTime, clock, dayName, dayOfMonth, dayShort, firstOfMonth, hhmm, isoDow, monthName, monthShort, shortDate, slotLabel, today, ymd, type LocalDate,
 } from '../core/dates'
+import { describeRepeat, nth, type Repeat, type RepeatFreq } from '../core/repeat'
 import { overlaps, type CalEvent, type CalendarInfo } from '../core/dav'
-import { Btn, C, Dialog, Dot, Empty, Section, Seg, Switch } from './common'
+import { Btn, C, Chip, Dialog, Dot, Empty, Section, Seg, Switch } from './common'
 
 const evColor = (e: CalEvent) => calendarFor(e)?.color ?? 'var(--neutral)'
 
@@ -236,6 +237,13 @@ export function EventDialog({ e, onClose }: { e: CalEvent; onClose: () => void }
   )
 }
 
+const LENGTHS: [number, string][] = [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hr'], [90, '1½ hr'], [120, '2 hr'], [180, '3 hr']]
+const WEEK_CHIPS: [number, string][] = [[7, 'Sun'], [1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat']]
+type RepeatKind = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom'
+const REPEAT_KINDS: [RepeatKind, string][] = [['none', "Doesn't repeat"], ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['yearly', 'Yearly'], ['custom', 'Custom…']]
+const UNITS: [RepeatFreq, string][] = [['DAILY', 'day'], ['WEEKLY', 'week'], ['MONTHLY', 'month'], ['YEARLY', 'year']]
+
+/** New event: a start time and length (or end time), and how it repeats. */
 export function AddEventDialog({ day, onClose }: { day: LocalDate; onClose: () => void }) {
   const cals = writableEventCalendars()
   const nextHour = new Date(); nextHour.setHours(nextHour.getHours() + 1, 0, 0, 0)
@@ -247,21 +255,38 @@ export function AddEventDialog({ day, onClose }: { day: LocalDate; onClose: () =
   const [location, setLocation] = useState('')
   const [notes, setNotes] = useState('')
   const [cal, setCal] = useState<CalendarInfo | undefined>(cals.find(c => !/meal|dinner/i.test(c.name)) ?? cals[0])
-  const ok = title.trim() && cal && date
+  const [kind, setKind] = useState<RepeatKind>('none')
+  const [every, setEvery] = useState('1')
+  const [unit, setUnit] = useState<RepeatFreq>('WEEKLY')
+  const [weekdays, setWeekdays] = useState<number[]>([])
+  const [byWeekday, setByWeekday] = useState(false)
+  const [ends, setEnds] = useState<'never' | 'until' | 'count'>('never')
+  const [until, setUntil] = useState(addDays(day, 30))
+  const [count, setCount] = useState('10')
+  const length = ((toMin(end) - toMin(start)) % 1440 + 1440) % 1440 || 1440
+  const freq: RepeatFreq | null = kind === 'none' ? null : kind === 'custom' ? unit : kind === 'daily' ? 'DAILY' : kind === 'weekly' ? 'WEEKLY' : kind === 'monthly' ? 'MONTHLY' : 'YEARLY'
+  const interval = kind === 'custom' ? Math.max(1, Math.min(99, parseInt(every, 10) || 1)) : 1
+  const countN = Math.max(1, Math.min(999, parseInt(count, 10) || 1))
+  const repeat: Repeat | null = freq && date ? { freq, interval, weekdays: freq === 'WEEKLY' ? weekdays : [], monthlyByWeekday: freq === 'MONTHLY' && byWeekday,
+    until: ends === 'until' ? until : null, count: ends === 'count' ? countN : null } : null
+  const untilBad = !!repeat && ends === 'until' && (!until || until < date)
+  const ok = title.trim() && cal && date && !untilBad
+  const timeText = allDay ? 'all day' : `${slotLabel(start)}–${slotLabel(end)}`
   const save = () => {
     if (!ok) return
     const s = allDay ? atStart(date) : atTime(date, start)
     let e = allDay ? atStart(addDays(date, 1)) : atTime(date, end)
     if (!allDay && end <= start) e = atTime(addDays(date, 1), end)   // runs past midnight
-    addEvent(cal!, title, s, e, allDay, location, notes)
+    addEvent(cal!, title, s, e, allDay, location, notes, repeat)
     onClose()
   }
   const changeStart = (v: string) => {
-    const len = toMin(end) - toMin(start)
     setStart(v)
-    const n = toMin(v) + (len > 0 ? len : 60)
-    setEnd(`${String(Math.floor(n / 60) % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`)
+    const n = toMin(v) + length
+    setEnd(fromMin(n))
   }
+  const sub = { fontSize: '.85rem', color: 'var(--muted)' }
+  const startDow = date ? isoDow(date) : 1
   return (
     <Dialog title="New event" onClose={onClose} color={C.calendar} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="pri" color={C.calendar} disabled={!ok} onClick={save}>Save</Btn></>}>
       {!cals.length ? <p style={{ color: 'var(--bad)' }}>None of your Nextcloud calendars can be written to from this account.</p> : (
@@ -271,9 +296,47 @@ export function AddEventDialog({ day, onClose }: { day: LocalDate; onClose: () =
             <input class="field" type="date" aria-label="Date" value={date} onInput={e => setDate(e.currentTarget.value)} />
             <label class="hrow" style={{ flex: 'none' }}>All day <Switch on={allDay} onChange={setAllDay} label="All day" color={C.calendar} /></label>
           </div>
-          {!allDay && <div class="hrow">
-            <label class="grow"><span class="lbl" style={{ fontSize: '.85rem', color: 'var(--muted)' }}>Starts</span><input class="field" type="time" value={start} onInput={e => changeStart(e.currentTarget.value)} /></label>
-            <label class="grow"><span class="lbl" style={{ fontSize: '.85rem', color: 'var(--muted)' }}>Ends</span><input class="field" type="time" value={end} onInput={e => setEnd(e.currentTarget.value)} /></label>
+          {!allDay && <>
+            <div class="hrow">
+              <label class="grow"><span class="lbl" style={sub}>Starts</span><input class="field" type="time" aria-label="Starts" value={start} onInput={e => changeStart(e.currentTarget.value)} /></label>
+              <label class="grow"><span class="lbl" style={sub}>Ends</span><input class="field" type="time" aria-label="Ends" value={end} onInput={e => setEnd(e.currentTarget.value)} /></label>
+            </div>
+            <label class="lbl">Length</label>
+            <div class="chips">{LENGTHS.map(([m, l]) => <Chip key={m} color={C.calendar} on={length === m} onClick={() => setEnd(fromMin(toMin(start) + m))}>{l}</Chip>)}</div>
+          </>}
+          <label class="lbl">Repeat</label>
+          <div class="chips">{REPEAT_KINDS.map(([k, l]) => <Chip key={k} color={C.calendar} on={kind === k} onClick={() => setKind(k)}>{l}</Chip>)}</div>
+          {repeat && <div class="repeatbox">
+            {kind === 'custom' && <div class="hrow">
+              <span>Every</span>
+              <input class="field" style={{ maxWidth: '5rem' }} inputMode="numeric" aria-label="Every how many" value={every} onInput={e => setEvery(e.currentTarget.value.replace(/\D/g, '').slice(0, 2))} />
+              <select class="select field" aria-label="Unit" value={unit} onChange={e => setUnit(e.currentTarget.value as RepeatFreq)}>
+                {UNITS.map(([u, l]) => <option key={u} value={u}>{interval === 1 ? l : l + 's'}</option>)}
+              </select>
+            </div>}
+            {freq === 'WEEKLY' && <>
+              <span class="lbl" style={sub}>On</span>
+              <div class="chips">{WEEK_CHIPS.map(([n, l]) => {
+                const on = n === startDow || weekdays.includes(n)
+                return <Chip key={n} color={C.calendar} on={on} onClick={() => n !== startDow && setWeekdays(weekdays.includes(n) ? weekdays.filter(x => x !== n) : [...weekdays, n])}>{l}</Chip>
+              })}</div>
+            </>}
+            {freq === 'MONTHLY' && date && <div class="chips">
+              <Chip color={C.calendar} on={!byWeekday} onClick={() => setByWeekday(false)}>On the {ordinalDay(dayOfMonth(date))}</Chip>
+              <Chip color={C.calendar} on={byWeekday} onClick={() => setByWeekday(true)}>On the {nth(date) === -1 ? 'last' : ordinalDay(nth(date))} {dayName(date)}</Chip>
+            </div>}
+            <span class="lbl" style={sub}>Ends</span>
+            <div class="chips">
+              <Chip color={C.calendar} on={ends === 'never'} onClick={() => setEnds('never')}>Never</Chip>
+              <Chip color={C.calendar} on={ends === 'until'} onClick={() => setEnds('until')}>On a date</Chip>
+              <Chip color={C.calendar} on={ends === 'count'} onClick={() => setEnds('count')}>After…</Chip>
+            </div>
+            {ends === 'until' && <input class="field" type="date" aria-label="Last day" min={date} value={until} onInput={e => setUntil(e.currentTarget.value)} />}
+            {ends === 'count' && <div class="hrow"><input class="field" style={{ maxWidth: '6rem' }} inputMode="numeric" aria-label="How many times" value={count}
+              onInput={e => setCount(e.currentTarget.value.replace(/\D/g, '').slice(0, 3))} /><span>times</span></div>}
+          </div>}
+          {repeat && date && <div style={{ color: untilBad ? 'var(--bad)' : 'var(--muted)', fontSize: '.9rem' }}>
+            {untilBad ? 'The last day has to be on or after the first one.' : `${describeRepeat(repeat, date).replace(/^([^,]*)/, `$1, ${timeText}`)}`}
           </div>}
           <select class="select field" aria-label="Calendar" value={cal?.href} onChange={e => setCal(cals.find(c => c.href === e.currentTarget.value))}>
             {cals.map(c => <option key={c.href} value={c.href}>{c.name}</option>)}
@@ -286,4 +349,6 @@ export function AddEventDialog({ day, onClose }: { day: LocalDate; onClose: () =
   )
 }
 
+const fromMin = (n: number) => `${String(Math.floor(n / 60) % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
+const ordinalDay = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th')
 const toMin = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + m }

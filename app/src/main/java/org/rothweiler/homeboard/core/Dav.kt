@@ -228,7 +228,7 @@ class DavClient(private val http: Http, baseUrl: String) {
     fun newObjectHref(cal: CalendarInfo, uid: String) = cal.href.trimEnd('/') + "/" + enc(uid) + ".ics"
 
     fun createEvent(cal: CalendarInfo, title: String, start: LocalDateTime, end: LocalDateTime, allDay: Boolean,
-                    location: String?, notes: String?, zone: ZoneId, extra: Map<String, String> = emptyMap()): String {
+                    location: String?, notes: String?, zone: ZoneId, extra: Map<String, String> = emptyMap(), repeat: Repeat? = null): String {
         val uid = UUID.randomUUID().toString()
         val ev = ICalComponent("VEVENT")
         ev.set("UID", uid)
@@ -238,15 +238,22 @@ class DavClient(private val http: Http, baseUrl: String) {
         if (allDay) {
             ev.set("DTSTART", ICal.date(start.toLocalDate()), mapOf("VALUE" to "DATE"))
             ev.set("DTEND", ICal.date(end.toLocalDate()), mapOf("VALUE" to "DATE"))
+        } else if (repeat != null) {
+            // Local time with the time zone, so a repeating 5:30 PM event stays at 5:30 PM after the clocks change.
+            ev.set("DTSTART", Repeats.local(start), mapOf("TZID" to zone.id))
+            ev.set("DTEND", Repeats.local(end), mapOf("TZID" to zone.id))
         } else {
             ev.set("DTSTART", ICal.utc(start, zone))
             ev.set("DTEND", ICal.utc(end, zone))
         }
+        if (repeat != null) ev.set("RRULE", Repeats.rrule(repeat, start.toLocalDate(), if (allDay) null else start.toLocalTime(), zone))
         ev.setText("LOCATION", location)
         ev.setText("DESCRIPTION", notes)
         for ((k, v) in extra) ev.setText(k, v)
         val href = newObjectHref(cal, uid)
-        putCalendarObject(href, ICal.serialize(wrap(ev)), create = true)
+        val vcal = wrap(ev)
+        if (repeat != null && !allDay) vcal.children.add(0, Repeats.vtimezone(zone))
+        putCalendarObject(href, ICal.serialize(vcal), create = true)
         return href
     }
 

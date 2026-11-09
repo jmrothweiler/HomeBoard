@@ -96,6 +96,14 @@ Tip: the wall tablet can use a separate "family" Nextcloud account that everythi
 - If To-Do and Shopping ever show the same items, they're pointed at the same Nextcloud list; the app shows
   a warning with a one-tap fix.
 
+## New events
+
+**+ Event** takes a start time and either an end time or a **Length** (15 minutes to 3 hours), and can **Repeat**:
+daily, weekly (on any days), monthly (on the date or e.g. the 2nd Tuesday), yearly, or a custom "every N days /
+weeks / months / years", ending never, on a date, or after a number of times. Repeating events are saved with your
+time zone, so they keep their local time when the clocks change. Change or delete a repeating event in the
+Nextcloud Calendar app.
+
 ## As-needed medicines
 
 Tap **+ Give** on the Meds tab or the Today screen to record a dose: who, which medicine (or **Other…** for a

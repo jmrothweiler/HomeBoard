@@ -21,7 +21,7 @@ object CoreChecks {
 
     fun runAll(): Int {
         count = 0
-        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport(); medRange()
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport(); medRange(); repeats()
         return count
     }
 
@@ -170,6 +170,7 @@ END:VCALENDAR
         var interfereOnce: (() -> Unit)? = null
         var proxyMangle: ((String) -> String)? = null   // simulates a web server rewriting ETags
         var calHeaders: Map<String, String> = emptyMap()
+        var lastPut: String? = null
 
         override fun execute(method: String, url: String, headers: Map<String, String>, body: String?, contentType: String?): HttpResult {
             requests.add("$method $url")
@@ -183,7 +184,7 @@ END:VCALENDAR
                 method == "PROPPATCH" -> ms(propstat(path, "403 Forbidden"))
                 method == "REPORT" && path.endsWith("/personal/") -> ms(EVENTS)
                 method == "REPORT" && path.endsWith("/groceries/") -> ms(TASKS)
-                method == "PUT" && path.startsWith("/remote.php/dav/calendars/") -> HttpResult(201, mapOf("etag" to "\"new\""), "")
+                method == "PUT" && path.startsWith("/remote.php/dav/calendars/") -> { lastPut = body; HttpResult(201, mapOf("etag" to "\"new\""), "") }
                 path.startsWith("/remote.php/dav/files/") -> fileOp(method, path, headers, body)
                 else -> HttpResult(404, emptyMap(), "")
             }
@@ -215,6 +216,37 @@ END:VCALENDAR
                 else -> HttpResult(405, emptyMap(), "")
             }
         }
+    }
+
+    fun repeats() {
+        val z = java.time.ZoneId.of("America/Chicago")
+        val tue = LocalDate.of(2026, 11, 10)
+        val t = java.time.LocalTime.of(17, 30)
+        val weekly = Repeat(RepeatFreq.WEEKLY, weekdays = setOf(4), until = LocalDate.of(2026, 12, 17))
+        eq(Repeats.rrule(weekly, tue, t, z), "FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261218T055959Z", "weekly until (end of that day, in UTC)")
+        eq(Repeats.describe(weekly, tue), "Every Tuesday and Thursday, until Thu, Dec 17", "weekly words")
+        val monthly = Repeat(RepeatFreq.MONTHLY, monthlyByWeekday = true, count = 10)
+        eq(Repeats.rrule(monthly, tue, t, z), "FREQ=MONTHLY;BYDAY=2TU;COUNT=10", "2nd Tuesday")
+        eq(Repeats.describe(monthly, tue), "Every month on the 2nd Tuesday, 10 times", "monthly words")
+        eq(Repeats.rrule(Repeat(RepeatFreq.MONTHLY), tue, t, z), "FREQ=MONTHLY;BYMONTHDAY=10", "the 10th")
+        eq(Repeats.describe(Repeat(RepeatFreq.MONTHLY, monthlyByWeekday = true), LocalDate.of(2026, 11, 30)), "Every month on the last Monday", "last weekday")
+        eq(Repeats.rrule(Repeat(RepeatFreq.YEARLY, until = LocalDate.of(2030, 1, 1)), tue, null, z), "FREQ=YEARLY;UNTIL=20300101", "all-day until is a date")
+        eq(Repeats.describe(Repeat(RepeatFreq.DAILY, interval = 2), tue), "Every 2 days", "every 2 days")
+        eq(Repeats.describe(Repeat(RepeatFreq.WEEKLY, interval = 2), tue), "Every 2 weeks on Tuesday", "every 2 weeks")
+        val tz = ICal.serialize(Repeats.vtimezone(z))
+        check("TZID:America/Chicago" in tz && "BEGIN:DAYLIGHT" in tz && "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU" in tz &&
+            "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU" in tz && "TZOFFSETTO:-0500" in tz && "TZOFFSETTO:-0600" in tz, "VTIMEZONE: $tz")
+        check("BEGIN:STANDARD" in ICal.serialize(Repeats.vtimezone(java.time.ZoneId.of("Asia/Tokyo"))), "zone without daylight saving")
+        // What gets written to Nextcloud.
+        val fake = FakeNextcloud()
+        val dav = DavClient(fake, "https://cloud.example.com/")
+        val cal = dav.listCalendars().first { it.hasEvents && !it.readOnly }
+        dav.createEvent(cal, "Soccer practice", tue.atTime(t), tue.atTime(19, 0), false, null, null, z, repeat = weekly)
+        val ics = fake.lastPut ?: ""
+        check("DTSTART;TZID=America/Chicago:20261110T173000" in ics && "DTEND;TZID=America/Chicago:20261110T190000" in ics &&
+            "RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261218T055959Z" in ics && ics.indexOf("BEGIN:VTIMEZONE") < ics.indexOf("BEGIN:VEVENT"), "repeating event: $ics")
+        dav.createEvent(cal, "Dentist", tue.atTime(t), tue.atTime(18, 0), false, null, null, z)
+        check("DTSTART:20261110T233000Z" in (fake.lastPut ?: "") && "RRULE" !in (fake.lastPut ?: ""), "one-off event unchanged")
     }
 
     fun medRange() {

@@ -380,3 +380,6 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
   background: color-mix(in srgb, var(--meds) 14%, transparent); color: var(--meds); }
 @media (max-width: 640px) { .row:has(> .rangetag) { flex-wrap: wrap; row-gap: .3rem; } .row:has(> .rangetag) > .grow { flex-basis: 100%; } }
 .rangetag.done { background: color-mix(in srgb, var(--faint) 18%, transparent); color: var(--muted); }
+
+/* New event: the repeat options */
+.repeatbox { border: 1px solid var(--line); border-radius: 14px; padding: .7rem .8rem; display: flex; flex-direction: column; gap: .55rem; }

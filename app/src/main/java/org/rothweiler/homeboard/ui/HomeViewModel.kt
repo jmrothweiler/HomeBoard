@@ -212,9 +212,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun writableEventCalendars() = calendars.filter { it.hasEvents && !it.readOnly }
 
-    fun addEvent(cal: CalendarInfo, title: String, start: LocalDateTime, end: LocalDateTime, allDay: Boolean, location: String?, notes: String?) =
+    fun addEvent(cal: CalendarInfo, title: String, start: LocalDateTime, end: LocalDateTime, allDay: Boolean, location: String?, notes: String?,
+                 repeat: org.rothweiler.homeboard.core.Repeat? = null) =
         act("Event added") {
-            Repo.io { Repo.dav.createEvent(cal, title.trim(), start, end, allDay, location?.ifBlank { null }, notes?.ifBlank { null }, zone) }
+            Repo.io { Repo.dav.createEvent(cal, title.trim(), start, end, allDay, location?.ifBlank { null }, notes?.ifBlank { null }, zone, repeat = repeat) }
             loadToday(); loadMonth()
         }
 
