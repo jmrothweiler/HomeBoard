@@ -17,7 +17,7 @@ reminders (see "iPhone" in the web README).
 |---|---|---|
 | Calendar events | Your Nextcloud calendars (CalDAV) | Nextcloud Calendar, phone calendar apps |
 | To-do list | A Nextcloud **Tasks** list | Nextcloud Tasks app |
-| Shopping list | Another Nextcloud **Tasks** list (store and aisle = tags) | Nextcloud Tasks app |
+| Shopping list | Another Nextcloud **Tasks** list (store = tag) | Nextcloud Tasks app |
 | Dinner plan | A Nextcloud calendar (e.g. "Meals"), one event per dinner | Nextcloud Calendar, phone calendars |
 | Recipes | The Nextcloud **Cookbook** app | Cookbook app |
 | Whiteboards | `HomeBoard/boards/*.json` (pictures in `HomeBoard/Board pictures/`) | Nextcloud Files |
@@ -63,9 +63,11 @@ Tip: the wall tablet can use a separate "family" Nextcloud account that everythi
 
 - **Calendar:** switch between **Month** and **Week** at the top. Each device remembers its choice. On the
   tablet the week is a time grid; on a phone it's a day-by-day list.
-- **Shopping:** one shared list, split by store. Tap a store to see just its items (grouped by aisle), or
-  **All stores** to see everything grouped by store. Items can also be "Any store". Tap a selected store
-  again to rename or remove it; removing a store keeps its items as "Any store". Each store can have an icon: type its
+- **Shopping:** one shared list, split by store. The store dropdown at the top shows **All stores** (everything,
+  grouped by store) or one store's items, A–Z, with how many are on the list for each; **+ Add a store…** is at the
+  bottom of it, and the pencil next to it renames or removes the store you're looking at (its items become
+  "Any store"). Items can also be "Any store". **Add again** is a dropdown of things bought before that aren't on
+  the list, newest first; tap as many as you need. Each store can have an icon: type its
   website and tap **Get icon from website** (it uses the site's own icon, falling back to DuckDuckGo's
   icon service), and **Use the icon's color** to match the store's color to its logo.
 

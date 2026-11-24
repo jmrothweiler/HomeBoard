@@ -210,19 +210,32 @@ fun GroceryScreen(vm: HomeViewModel) {
     var editingStore by remember { mutableStateOf<StoreT?>(null) }
     var addingStore by remember { mutableStateOf(false) }
     val store = vm.house.stores.firstOrNull { it.id == storeId }
+    val ready = vm.listCal(ListKind.GROCERY) != null
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        val done = vm.groceries.filter { it.done && (store == null || vm.storeOf(it)?.id == store.id) }
-        ScreenTitle("Shopping") {
-            val allDone = vm.groceries.count { it.done }
-            if (allDone > 0) TextButton(onClick = { vm.clearDone(ListKind.GROCERY) }) { Text("Clear checked ($allDone)", color = HB.grocery) }
-        }
-        SharedListWarning(vm, ListKind.GROCERY)
-        if (vm.listCal(ListKind.GROCERY) == null) ListSetup(vm, ListKind.GROCERY)
-        else {
-            StoreTabs(vm, store, onSelect = { st -> if (st != null && st.id == storeId) editingStore = st else storeId = st?.id },
-                onAdd = { addingStore = true })
-            ShoppingBody(vm, store, done, onEdit = { editing = it })
+    androidx.compose.foundation.layout.BoxWithConstraints {
+        val wide = maxWidth >= 600.dp
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            val done = vm.groceries.filter { it.done && (store == null || vm.storeOf(it)?.id == store.id) }
+            val picker = @Composable {
+                StorePicker(vm, store, onSelect = { storeId = it?.id }, onAdd = { addingStore = true })
+                if (store != null) androidx.compose.material3.OutlinedIconButton(onClick = { editingStore = store },
+                    modifier = Modifier.size(52.dp), shape = RoundedCornerShape(14.dp)) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Edit, "Rename or remove ${store.name}", tint = HB.muted)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Text("Shopping", style = MaterialTheme.typography.headlineMedium)
+                if (ready && wide) { androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp)); picker() }
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                val allDone = vm.groceries.count { it.done }
+                if (allDone > 0) TextButton(onClick = { vm.clearDone(ListKind.GROCERY) }) { Text("Clear checked ($allDone)", color = HB.grocery) }
+            }
+            SharedListWarning(vm, ListKind.GROCERY)
+            if (!ready) ListSetup(vm, ListKind.GROCERY)
+            else {
+                if (!wide) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { picker() }
+                ShoppingBody(vm, store, done, onEdit = { editing = it })
+            }
         }
     }
     editing?.let { g -> EditGroceryDialog(vm, g) { editing = null } }
@@ -230,22 +243,79 @@ fun GroceryScreen(vm: HomeViewModel) {
     editingStore?.let { st -> StoreDialog(vm, st, onSaved = {}, onDeleted = { storeId = null }) { editingStore = null } }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** One dropdown for all the stores, with how many things are on the list for each, and adding a store. */
 @Composable
-private fun StoreTabs(vm: HomeViewModel, selected: StoreT?, onSelect: (StoreT?) -> Unit, onAdd: () -> Unit) {
+private fun StorePicker(vm: HomeViewModel, selected: StoreT?, onSelect: (StoreT?) -> Unit, onAdd: () -> Unit) {
     val open = vm.groceries.filter { !it.done }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChipButton("All stores · ${open.size}", on = selected == null, color = HB.grocery) { onSelect(null) }
-            vm.house.stores.forEach { st ->
-                val c = hexColor(st.color)
-                val n = open.count { vm.storeOf(it)?.id == st.id }
-                ChipButton("${st.name} · $n", on = selected?.id == st.id, color = c,
-                    leading = { StoreIcon(vm, st, 26, if (selected?.id == st.id) androidx.compose.ui.graphics.Color.White else c) }) { onSelect(st) }
-            }
-            ChipButton("+ Store") { onAdd() }
+    fun count(st: StoreT?) = if (st == null) open.size else open.count { vm.storeOf(it)?.id == st.id }
+    var menu by remember { mutableStateOf(false) }
+    val c = selected?.let { hexColor(it.color) } ?: HB.grocery
+    Box {
+        androidx.compose.material3.OutlinedButton(onClick = { menu = true }, modifier = Modifier.heightIn(min = 52.dp).widthIn(min = 170.dp),
+            shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(2.dp, c)) {
+            if (selected != null) StoreIcon(vm, selected, 24) else Dot(HB.grocery, 12)
+            androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+            Text("${selected?.name ?: "All stores"} · ${count(selected)}", color = HB.text, fontSize = 17.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, null, tint = HB.muted)
         }
-        if (selected != null) Text("Tap ${selected.name} again to rename or remove it.", color = HB.faint, fontSize = 13.sp)
+        androidx.compose.material3.DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            (listOf<StoreT?>(null) + vm.house.stores).forEach { st ->
+                val on = st?.id == selected?.id
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(st?.name ?: "All stores", fontSize = 17.sp, modifier = Modifier.weight(1f),
+                                fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else null)
+                            Text("${count(st)}", color = HB.muted, modifier = Modifier.padding(start = 24.dp))
+                        }
+                    },
+                    leadingIcon = { if (st != null) StoreIcon(vm, st, 24) else Dot(HB.grocery, 12) },
+                    modifier = if (on) Modifier.background(HB.grocery.copy(alpha = 0.10f)) else Modifier,
+                    onClick = { menu = false; onSelect(st) },
+                )
+            }
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HB.line)
+            androidx.compose.material3.DropdownMenuItem(text = { Text("+ Add a store…", color = HB.accent, fontSize = 17.sp) },
+                onClick = { menu = false; onAdd() })
+        }
+    }
+}
+
+/** Things bought before that aren't on the list now, newest first; picking one adds it (the menu stays open for more). */
+@Composable
+private fun AddAgainPicker(vm: HomeViewModel, store: StoreT?) {
+    val onList = vm.groceries.filter { !it.done }.map { it.summary.lowercase() }.toSet()
+    val items = vm.house.groceryHistory.entries
+        .filter { it.key !in onList && (store == null || it.value.store.equals(store.name, ignoreCase = true)) }
+        .sortedWith(compareByDescending<Map.Entry<String, org.rothweiler.homeboard.core.GroceryUse>> { it.value.last }.thenByDescending { it.value.count })
+        .take(40).map { it.value }
+    if (items.isEmpty()) return
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        androidx.compose.material3.OutlinedButton(onClick = { menu = true }, modifier = Modifier.heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Refresh, null, tint = HB.muted, modifier = Modifier.size(20.dp))
+            androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+            Text("Add again", color = HB.text)
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, null, tint = HB.muted)
+        }
+        androidx.compose.material3.DropdownMenu(menu, onDismissRequest = { menu = false }, modifier = Modifier.heightIn(max = 420.dp)) {
+            Text(if (store != null) "ADD AGAIN AT ${store.name.uppercase()}" else "ADD AGAIN", color = HB.muted, fontSize = 12.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            items.forEach { g ->
+                val st = store ?: g.store?.let { vm.house.storeByName(it) }
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(g.text, fontSize = 17.sp, modifier = Modifier.weight(1f, fill = false))
+                            if (st == null && store == null) Text("Any store", color = HB.muted, fontSize = 13.sp, modifier = Modifier.padding(start = 20.dp))
+                        }
+                    },
+                    leadingIcon = { if (st != null) StoreIcon(vm, st, 22) else Dot(HB.grocery, 10) },
+                    onClick = { vm.addGrocery(g.text, st) },
+                )
+            }
+        }
     }
 }
 
@@ -253,37 +323,20 @@ private fun StoreTabs(vm: HomeViewModel, selected: StoreT?, onSelect: (StoreT?) 
 @Composable
 private fun ShoppingBody(vm: HomeViewModel, store: StoreT?, done: List<TaskItem>, onEdit: (TaskItem) -> Unit) {
     var text by remember { mutableStateOf("") }
-    var aisle by remember { mutableStateOf<String?>(null) }
     var addTo by remember(store?.id) { mutableStateOf(store) }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        val add = { if (text.isNotBlank()) { vm.addGrocery(text, aisle, store ?: addTo); text = "" } }
+        val add = { if (text.isNotBlank()) { vm.addGrocery(text, store ?: addTo); text = "" } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(text, { text = it }, placeholder = { Text(if (store != null) "Add an item for ${store.name}…" else "Add an item…") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { add() }),
                 modifier = Modifier.widthIn(min = 240.dp).weight(1f))
-            Picker(null, listOf<String?>(null) + AISLES, aisle, { it ?: "Aisle…" }, Modifier.widthIn(min = 150.dp, max = 220.dp)) { aisle = it }
             if (store == null && vm.house.stores.isNotEmpty()) Picker(null, listOf<StoreT?>(null) + vm.house.stores, addTo, { it?.name ?: "Any store" },
                 Modifier.widthIn(min = 150.dp, max = 220.dp), leading = { st -> if (st != null) StoreIcon(vm, st, 22) }) { addTo = it }
+            AddAgainPicker(vm, store)
             Button(onClick = { add() }, enabled = text.isNotBlank(), modifier = Modifier.heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = HB.grocery, contentColor = androidx.compose.ui.graphics.Color.White)) {
                 Text("Add", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-            }
-        }
-
-        val onList = vm.groceries.filter { !it.done }.map { it.summary.lowercase() }.toSet()
-        val suggestions = vm.house.groceryHistory.entries
-            .filter { it.key !in onList && (store == null || it.value.store.equals(store.name, ignoreCase = true)) }
-            .sortedWith(compareByDescending<Map.Entry<String, org.rothweiler.homeboard.core.GroceryUse>> { it.value.count }.thenByDescending { it.value.last })
-            .take(16)
-        if (suggestions.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (store != null) "Add again at ${store.name}" else "Add again", color = HB.muted, fontSize = 15.sp)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                suggestions.forEachIndexed { i, (_, g) ->
-                    ChipButton("+ ${g.text}", color = vm.storeColor(store?.name ?: g.store)) {
-                        vm.addGrocery(g.text, g.aisle, store ?: g.store?.let { vm.house.storeByName(it) })
-                    }
-                }
             }
         }
 
@@ -292,7 +345,7 @@ private fun ShoppingBody(vm: HomeViewModel, store: StoreT?, done: List<TaskItem>
         Section(store?.name ?: "All stores", tint = tint) {
             if (open.isEmpty() && done.isEmpty()) Empty(if (store != null) "Nothing to buy at ${store.name}." else "The list is empty.")
             if (store == null && vm.house.stores.isNotEmpty()) {
-                // Everything, grouped by store.
+                // Everything, grouped by store, A–Z within each.
                 val groups = open.groupBy { vm.storeOf(it)?.id }
                 (vm.house.stores.map { it.id } + listOf<String?>(null)).filter { it in groups }.forEach { id ->
                     val st = vm.house.stores.firstOrNull { it.id == id }
@@ -301,17 +354,12 @@ private fun ShoppingBody(vm: HomeViewModel, store: StoreT?, done: List<TaskItem>
                         Text((st?.name ?: "Any store").uppercase(), color = st?.let { hexColor(it.color) } ?: HB.muted,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 13.sp)
                     }
-                    groups.getValue(id).sortedWith(compareBy({ AISLES.indexOf(vm.aisleOf(it)).let { i -> if (i < 0) 99 else i } }, { it.summary.lowercase() }))
+                    groups.getValue(id).sortedBy { it.summary.lowercase() }
                         .forEachIndexed { i, g -> if (i > 0) Divider(); GroceryRow(vm, g, showStore = false) { onEdit(g) } }
                 }
             } else {
-                // One store (or no stores yet): grouped by aisle.
-                val groups = open.groupBy { vm.aisleOf(it) ?: "Other" }
-                val order = AISLES.filter { it in groups } + groups.keys.filter { it !in AISLES && it != "Other" }.sorted() + listOf("Other").filter { it in groups }
-                order.forEach { a ->
-                    if (order.size > 1 || a != "Other") Text(a.uppercase(), color = HB.grocery, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
-                    groups.getValue(a).sortedBy { it.summary.lowercase() }.forEachIndexed { i, g -> if (i > 0) Divider(); GroceryRow(vm, g, showStore = false) { onEdit(g) } }
-                }
+                // One store (or no stores yet): A–Z.
+                open.sortedBy { it.summary.lowercase() }.forEachIndexed { i, g -> if (i > 0) Divider(); GroceryRow(vm, g, showStore = false) { onEdit(g) } }
             }
             if (done.isNotEmpty()) {
                 Text("IN THE CART", color = HB.grocery, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
@@ -345,7 +393,6 @@ private fun GroceryRow(vm: HomeViewModel, g: TaskItem, showStore: Boolean, onEdi
 private fun EditGroceryDialog(vm: HomeViewModel, g: TaskItem, onClose: () -> Unit) {
     var text by remember { mutableStateOf(g.summary) }
     var qty by remember { mutableStateOf(g.description ?: "") }
-    var aisle by remember { mutableStateOf(vm.aisleOf(g)) }
     var store by remember { mutableStateOf(vm.storeOf(g)) }
     AlertDialog(
         onDismissRequest = onClose,
@@ -361,13 +408,9 @@ private fun EditGroceryDialog(vm: HomeViewModel, g: TaskItem, onClose: () -> Uni
                         vm.house.stores.forEach { st -> ChipButton(st.name, on = store?.id == st.id, color = hexColor(st.color), leading = { StoreIcon(vm, st, 22) }) { store = st } }
                     }
                 }
-                FieldLabel("Aisle")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (listOf<String?>(null) + AISLES).forEach { a -> ChipButton(a ?: "None", on = aisle == a) { aisle = a } }
-                }
             }
         },
-        confirmButton = { TextButton(onClick = { vm.editGrocery(g, text.ifBlank { g.summary }, qty, aisle, store); onClose() }) { Text("Save") } },
+        confirmButton = { TextButton(onClick = { vm.editGrocery(g, text.ifBlank { g.summary }, qty, store); onClose() }) { Text("Save") } },
         dismissButton = {
             Row {
                 ConfirmButton("Remove") { vm.deleteTask(ListKind.GROCERY, g); onClose() }

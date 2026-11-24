@@ -435,3 +435,32 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 .formgrid.two { grid-template-columns: 1fr 1fr; }
 .formgrid.three { grid-template-columns: 1fr 1fr 1fr; }
 @media (max-width: 640px) { .formgrid.two { grid-template-columns: 1fr; } }
+
+/* dropdown menus (Shopping: stores, add again) */
+.dd-wrap { position: relative; }
+.dd-btn { display: inline-flex; align-items: center; gap: .55rem; min-height: 2.9rem; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--panel); color: var(--text); font: inherit; cursor: pointer; white-space: nowrap; }
+.dd-btn b { font-weight: 650; }
+.dd-btn .caret { color: var(--muted); font-size: .8rem; margin-left: .15rem; }
+.dd-btn.icon { width: 2.9rem; padding: 0; justify-content: center; color: var(--muted); }
+.dd-menu { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 15rem; max-width: calc(100vw - 2rem); max-height: min(60vh, 28rem); overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 34px rgba(0,0,0,.18); padding: .35rem; animation: fade .12s; }
+.dd-menu.right { left: auto; right: 0; }
+.dd-menu hr { border: 0; border-top: 1px solid var(--line); margin: .3rem .25rem; }
+.dd-item { display: flex; align-items: center; gap: .65rem; width: 100%; padding: .65rem .75rem; border: 0; border-radius: 9px; background: none; color: var(--text);
+  font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+.dd-item:hover, .dd-item:focus-visible { background: color-mix(in srgb, var(--grocery) 9%, transparent); }
+.dd-item.on { background: color-mix(in srgb, var(--grocery) 14%, transparent); font-weight: 700; }
+.dd-item .n { color: var(--muted); font-size: .88rem; margin-left: 1.2rem; }
+.dd-item.act { color: var(--accent); font-weight: 600; }
+.dd-head { font-size: .75rem; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); padding: .5rem .75rem .3rem; }
+.shop-head { flex-wrap: wrap; gap: .6rem 1rem; }
+.shop-head .shop-store { gap: .5rem; margin-right: auto; }
+.shop-head h1 { flex: 0 0 auto; min-width: 0; }
+.shop-add { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .shop-add > input:first-child { flex: 1 1 100% !important; min-width: 0 !important; }
+  .shop-add > input, .shop-add > select { flex: 1 1 calc(50% - .3rem) !important; min-width: 0 !important; }
+  .shop-add > .dd-wrap { flex: 1 1 auto; }
+  .shop-add > .dd-wrap > .dd-btn { width: 100%; justify-content: center; }
+}

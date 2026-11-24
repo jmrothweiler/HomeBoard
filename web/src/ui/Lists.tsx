@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
 import {
-  AISLES, addGrocery, addTodo, aisleOf, chooseList, clearDone, clearList, createList, deleteStore, deleteTask, editGrocery, editTodo,
+  addGrocery, addTodo, chooseList, clearDone, clearList, createList, deleteStore, deleteTask, editGrocery, editTodo,
   fetchStoreIcon, iconColor, listCal, listsShared, memberOf, saveStore, storeOf, toggleTask, useApp, type ListKind,
 } from '../app'
 import { addDays, dayOfMonth, monthShort, shortDate, today, type LocalDate } from '../core/dates'
@@ -171,28 +172,22 @@ export function ShoppingScreen() {
   const [addingStore, setAddingStore] = useState(false)
   const store = s.house.stores.find(x => x.id === storeId) ?? null
   const allDone = s.groceries.filter(g => g.done).length
-  const open = s.groceries.filter(g => !g.done)
+  const ready = !!listCal('grocery')
   return (
     <>
-      <div class="page-head">
+      <div class="page-head shop-head">
         <h1>Shopping</h1>
+        {ready && <div class="hrow shop-store">
+          <StorePicker store={store} onSelect={st => setStoreId(st?.id ?? null)} onAdd={() => setAddingStore(true)} />
+          {store && <button class="dd-btn icon" title={`Rename or remove ${store.name}`} aria-label={`Rename or remove ${store.name}`} onClick={() => setEditingStore(store)}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+          </button>}
+        </div>}
         {allDone > 0 && <Btn kind="ghost" color={C.grocery} onClick={() => clearDone('grocery')}>Clear checked ({allDone})</Btn>}
       </div>
       <SharedListWarning kind="grocery" />
-      {!listCal('grocery') ? <ListSetup kind="grocery" /> : (
+      {!ready ? <ListSetup kind="grocery" /> : (
         <div class="form" style={{ gap: '1rem' }}>
-          <div>
-            <div class="chips">
-              <Chip color={C.grocery} on={store == null} onClick={() => setStoreId(null)}>All stores · {open.length}</Chip>
-              {s.house.stores.map(st => {
-                const n = open.filter(g => storeOf(g)?.id === st.id).length
-                const on = store?.id === st.id
-                return <Chip key={st.id} color={st.color} on={on} onClick={() => (on ? setEditingStore(st) : setStoreId(st.id))}><StoreIcon store={st} size={1.4} dot={on ? '#fff' : undefined} />{st.name} · {n}</Chip>
-              })}
-              <Chip color="var(--muted)" dashed onClick={() => setAddingStore(true)}>+ Store</Chip>
-            </div>
-            {store && <div style={{ color: 'var(--faint)', fontSize: '.82rem', marginTop: '.4rem' }}>Click {store.name} again to rename or remove it.</div>}
-          </div>
           <ShoppingBody store={store} onEdit={setEditing} />
         </div>
       )}
@@ -203,72 +198,118 @@ export function ShoppingScreen() {
   )
 }
 
-const aisleRank = (a: string | null) => { const i = AISLES.indexOf(a ?? ''); return i < 0 ? 99 : i }
+/** A button that opens a menu below it; closes on a click outside or Escape. `children` gets a function that closes it. */
+function DropMenu(p: { label: string; button: ComponentChildren; align?: 'left' | 'right'; border?: string; children: (close: () => void) => ComponentChildren }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const out = (e: Event) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', out)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc) }
+  }, [open])
+  return (
+    <div class="dd-wrap" ref={ref}>
+      <button class="dd-btn" aria-label={p.label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
+        style={p.border ? { borderColor: p.border, borderWidth: '2px' } : undefined}>
+        {p.button}<span class="caret" aria-hidden="true">▾</span>
+      </button>
+      {open && <div class={`dd-menu ${p.align === 'right' ? 'right' : ''}`} role="menu">{p.children(() => setOpen(false))}</div>}
+    </div>
+  )
+}
+
+/** One dropdown for all the stores, with how many things are on the list for each, and adding a store. */
+function StorePicker({ store, onSelect, onAdd }: { store: Store | null; onSelect: (st: Store | null) => void; onAdd: () => void }) {
+  const s = useApp()
+  const open = s.groceries.filter(g => !g.done)
+  const count = (st: Store | null) => st ? open.filter(g => storeOf(g)?.id === st.id).length : open.length
+  const mark = (st: Store | null) => st ? <StoreIcon store={st} size={1.4} /> : <Dot color={C.grocery} size={0.75} />
+  return (
+    <DropMenu label="Store" border={store?.color ?? C.grocery} button={<>{mark(store)}<b>{store?.name ?? 'All stores'} · {count(store)}</b></>}>
+      {close => <>
+        {[null, ...s.house.stores].map(st => (
+          <button key={st?.id ?? 'all'} role="menuitem" class={`dd-item ${st?.id === store?.id ? 'on' : ''}`} onClick={() => { close(); onSelect(st) }}>
+            {mark(st)}<span class="grow">{st?.name ?? 'All stores'}</span><span class="n">{count(st)}</span>
+          </button>
+        ))}
+        <hr />
+        <button role="menuitem" class="dd-item act" onClick={() => { close(); onAdd() }}>+ Add a store…</button>
+      </>}
+    </DropMenu>
+  )
+}
+
+/** Things bought before that aren't on the list now, newest first; picking one adds it (the menu stays open for more). */
+function AddAgain({ store }: { store: Store | null }) {
+  const s = useApp()
+  const onList = new Set(s.groceries.filter(g => !g.done).map(g => g.summary.toLowerCase()))
+  const items = Object.entries(s.house.groceryHistory)
+    .filter(([k, g]) => !onList.has(k) && (!store || (g.store ?? '').toLowerCase() === store.name.toLowerCase()))
+    .sort((a, b) => ((b[1].last?.getTime() ?? 0) - (a[1].last?.getTime() ?? 0)) || (b[1].count - a[1].count))
+    .slice(0, 40).map(([, g]) => g)
+  if (!items.length) return null
+  return (
+    <DropMenu label="Add again" align="right" button={<><span aria-hidden="true">↻</span>Add again</>}>
+      {() => <>
+        <div class="dd-head">{store ? `Add again at ${store.name}` : 'Add again'}</div>
+        {items.map(g => {
+          const st = store ?? (g.store ? storeByName(s.house, g.store) ?? null : null)
+          return (
+            <button key={g.text} role="menuitem" class="dd-item" onClick={() => addGrocery(g.text, st)}>
+              {st ? <StoreIcon store={st} size={1.3} /> : <Dot color={C.grocery} size={0.6} />}
+              <span class="grow">{g.text}</span>{!st && !store && <span class="n">Any store</span>}
+            </button>
+          )
+        })}
+      </>}
+    </DropMenu>
+  )
+}
 
 function ShoppingBody({ store, onEdit }: { store: Store | null; onEdit: (t: TaskItem) => void }) {
   const s = useApp()
   const [text, setText] = useState('')
-  const [aisle, setAisle] = useState('')
   const [qty, setQty] = useState('')
   const [addTo, setAddTo] = useState<string>(store?.id ?? '')
   useEffect(() => setAddTo(store?.id ?? ''), [store?.id])
   const target = store ?? s.house.stores.find(x => x.id === addTo) ?? null
-  const add = () => { if (text.trim()) { addGrocery(text, aisle || null, target, qty || null); setText(''); setQty('') } }
-
-  const onList = new Set(s.groceries.filter(g => !g.done).map(g => g.summary.toLowerCase()))
-  const suggestions = Object.entries(s.house.groceryHistory)
-    .filter(([k, g]) => !onList.has(k) && (!store || (g.store ?? '').toLowerCase() === store.name.toLowerCase()))
-    .sort((a, b) => (b[1].count - a[1].count) || ((b[1].last?.getTime() ?? 0) - (a[1].last?.getTime() ?? 0)))
-    .slice(0, 16)
+  const add = () => { if (text.trim()) { addGrocery(text, target, qty || null); setText(''); setQty('') } }
 
   const open = s.groceries.filter(g => !g.done && (!store || storeOf(g)?.id === store.id))
   const done = s.groceries.filter(g => g.done && (!store || storeOf(g)?.id === store.id))
   const tint = store?.color ?? C.grocery
-  const storeColor = (name: string | null) => (name && storeByName(s.house, name)?.color) || C.grocery
+  const az = (a: TaskItem, b: TaskItem) => a.summary.toLowerCase().localeCompare(b.summary.toLowerCase())
 
   const groups = useMemo(() => {
     if (!store && s.house.stores.length) {
+      // Everything, grouped by store, A–Z within each.
       const by = new Map<string | null, TaskItem[]>()
       for (const g of open) { const k = storeOf(g)?.id ?? null; by.set(k, [...(by.get(k) ?? []), g]) }
       return [...s.house.stores.map(x => x.id), null].filter(k => by.has(k)).map(k => {
         const st = s.house.stores.find(x => x.id === k) ?? null
-        return { key: k ?? 'any', st, title: st?.name ?? 'Any store', color: st?.color ?? 'var(--muted)',
-          items: by.get(k)!.sort((a, b) => (aisleRank(aisleOf(a)) - aisleRank(aisleOf(b))) || a.summary.toLowerCase().localeCompare(b.summary.toLowerCase())) }
+        return { key: k ?? 'any', st, title: st?.name ?? 'Any store', color: st?.color ?? 'var(--muted)', items: by.get(k)!.sort(az) }
       })
     }
-    const by = new Map<string, TaskItem[]>()
-    for (const g of open) { const k = aisleOf(g) ?? 'Other'; by.set(k, [...(by.get(k) ?? []), g]) }
-    const order = [...AISLES.filter(a => by.has(a)), ...[...by.keys()].filter(a => !AISLES.includes(a) && a !== 'Other').sort(), ...(by.has('Other') ? ['Other'] : [])]
-    return order.map(a => ({ key: a, st: null as Store | null, title: order.length > 1 || a !== 'Other' ? a : '', color: C.grocery,
-      items: by.get(a)!.sort((x, y) => x.summary.toLowerCase().localeCompare(y.summary.toLowerCase())) }))
+    return [{ key: 'all', st: null as Store | null, title: '', color: C.grocery, items: [...open].sort(az) }]
   }, [s.groceries, s.house, store])
 
   return (
     <>
-      <div class="hrow">
+      <div class="hrow shop-add">
         <input class="field" style={{ flex: 3, minWidth: '14rem' }} placeholder={store ? `Add an item for ${store.name}…` : 'Add an item…'} aria-label="New item"
           value={text} onInput={e => setText(e.currentTarget.value)} onKeyDown={e => e.key === 'Enter' && add()} />
         <input class="field" style={{ flex: 1, minWidth: '6rem' }} placeholder="How many" aria-label="How many" value={qty} onInput={e => setQty(e.currentTarget.value)} onKeyDown={e => e.key === 'Enter' && add()} />
-        <select class="select field" style={{ flex: 1, minWidth: '9rem' }} aria-label="Aisle" value={aisle} onChange={e => setAisle(e.currentTarget.value)}>
-          <option value="">Aisle…</option>{AISLES.map(a => <option key={a}>{a}</option>)}
-        </select>
         {!store && s.house.stores.length > 0 && (
-          <select class="select field" style={{ flex: 1, minWidth: '9rem' }} aria-label="Store" value={addTo} onChange={e => setAddTo(e.currentTarget.value)}>
+          <select class="select field" style={{ flex: 1, minWidth: '9rem' }} aria-label="Store for the new item" value={addTo} onChange={e => setAddTo(e.currentTarget.value)}>
             <option value="">Any store</option>{s.house.stores.map(st => <option key={st.id} value={st.id}>{st.name}</option>)}
           </select>
         )}
+        <AddAgain store={store} />
         <Btn kind="pri" color={tint} disabled={!text.trim()} onClick={add}>Add</Btn>
       </div>
-      {suggestions.length > 0 && (
-        <div>
-          <div style={{ color: 'var(--muted)', fontSize: '.92rem', marginBottom: '.45rem' }}>{store ? `Add again at ${store.name}` : 'Add again'}</div>
-          <div class="chips">
-            {suggestions.map(([k, g]) => (
-              <Chip key={k} color={storeColor(store?.name ?? g.store)} onClick={() => addGrocery(g.text, g.aisle, store ?? (g.store ? storeByName(s.house, g.store) ?? null : null))}>+ {g.text}</Chip>
-            ))}
-          </div>
-        </div>
-      )}
       <Section title={store?.name ?? 'All stores'} color={tint}>
         {!open.length && !done.length && <Empty>{store ? `Nothing to buy at ${store.name}.` : 'The list is empty.'}</Empty>}
         {groups.map(gr => (
@@ -304,9 +345,8 @@ function EditGrocery({ g, onClose }: { g: TaskItem; onClose: () => void }) {
   const s = useApp()
   const [text, setText] = useState(g.summary)
   const [qty, setQty] = useState(g.description ?? '')
-  const [aisle, setAisle] = useState<string | null>(aisleOf(g))
   const [store, setStore] = useState<Store | null>(storeOf(g) ?? null)
-  const save = () => { editGrocery(g, text.trim() || g.summary, qty, aisle, store); onClose() }
+  const save = () => { editGrocery(g, text.trim() || g.summary, qty, store); onClose() }
   return (
     <Dialog title="Edit item" onClose={onClose} color={C.grocery} footer={<>
       <Btn kind="danger" class="left" onClick={() => { deleteTask('grocery', g); onClose() }}>Remove</Btn>
@@ -324,10 +364,6 @@ function EditGrocery({ g, onClose }: { g: TaskItem; onClose: () => void }) {
             {s.house.stores.map(st => <Chip key={st.id} color={st.color} on={store?.id === st.id} onClick={() => setStore(st)}><StoreIcon store={st} size={1.3} dot={store?.id === st.id ? '#fff' : undefined} />{st.name}</Chip>)}
           </div>
         </>}
-        <label class="lbl">Aisle</label>
-        <div class="chips">
-          {[null, ...AISLES].map(a => <Chip key={a ?? 'none'} color="var(--settings)" on={aisle === a} onClick={() => setAisle(a)}>{a ?? 'None'}</Chip>)}
-        </div>
       </div>
     </Dialog>
   )

@@ -25,7 +25,6 @@ import { collectPhotos, folderName, listFolder, previewUrl, type FolderListing, 
 import { NC_PREFIX, fetchFavicon, getSession, http, imagePixels, loginPoll, loginStart, logout, pushKey, pushSubscribe, pushTest, pushUnsubscribe, toPng, whenSignedOut } from './net'
 
 export type ListKind = 'todo' | 'grocery'
-export const AISLES = ['Produce', 'Dairy', 'Meat & Fish', 'Bakery', 'Pantry', 'Frozen', 'Drinks', 'Household', 'Personal care']
 
 export type Screen = 'today' | 'calendar' | 'weather' | 'todo' | 'shopping' | 'meals' | 'chores' | 'board' | 'meds' | 'settings'
 
@@ -279,7 +278,6 @@ export function listCal(kind: ListKind): CalendarInfo | undefined {
 export const calendarFor = (e: CalEvent) => state.calendars.find(c => c.href === e.calendarHref)
 export const memberOf = (t: TaskItem) => t.categories.map(c => memberByName(state.house, c)).find(Boolean)
 export const storeOf = (t: TaskItem) => t.categories.map(c => storeByName(state.house, c)).find(Boolean)
-export const aisleOf = (t: TaskItem) => t.categories.find(c => !memberByName(state.house, c) && !storeByName(state.house, c)) ?? null
 export const writableEventCalendars = () => state.calendars.filter(c => hasEvents(c) && !c.readOnly)
 export const tabVisible = (name: string) => !state.house.hiddenTabs.includes(name)
 
@@ -332,29 +330,28 @@ export function editTodo(t: TaskItem, text: string, member: Member | null, due: 
   })
 }
 
-export function addGrocery(text: string, aisle: string | null, store: Store | null, qty: string | null = null) {
+export function addGrocery(text: string, store: Store | null, qty: string | null = null) {
   return act(null, async () => {
     const cal = listCal('grocery')
     if (!cal) throw new Error('Choose a shopping list first.')
     const clean = text.trim()
     if (state.groceries.some(g => !g.done && g.summary.toLowerCase() === clean.toLowerCase() && storeOf(g)?.id === store?.id)) return
-    const a = aisle ?? state.house.groceryHistory[clean.toLowerCase()]?.aisle ?? null
-    const t = await dav.createTask(cal, clean, null, [a, store?.name].filter(Boolean) as string[], qty?.trim() || null)
+    const t = await dav.createTask(cal, clean, null, store ? [store.name] : [], qty?.trim() || null)
     set({ groceries: [...state.groceries, t] })
-    try { await updateHouse(h => recordGrocery(h, clean, a, new Date(), store?.name ?? null)) } catch { /* history is a nicety */ }
+    try { await updateHouse(h => recordGrocery(h, clean, null, new Date(), store?.name ?? null)) } catch { /* history is a nicety */ }
   })
 }
 
-export function editGrocery(t: TaskItem, text: string, qty: string | null, aisle: string | null, store: Store | null) {
+export function editGrocery(t: TaskItem, text: string, qty: string | null, store: Store | null) {
   return act(null, async () => {
     replaceIn('grocery', await dav.updateTask(t, v => {
       v.setText('SUMMARY', text.trim())
       v.setText('DESCRIPTION', qty?.trim() || null)
-      const old = aisleOf(t)
-      const keep = t.categories.filter(c => !AISLES.includes(c) && c !== old && !storeByName(state.house, c))
-      setCategories(v, [...keep, ...[aisle, store?.name].filter(Boolean) as string[]])
+      // Only the store is HomeBoard's; any other categories (e.g. old aisles) are left as they are.
+      const keep = t.categories.filter(c => !storeByName(state.house, c))
+      setCategories(v, [...keep, ...(store ? [store.name] : [])])
     }))
-    try { await updateHouse(h => recordGrocery(h, text, aisle, new Date(), store?.name ?? null)) } catch { /* ignore */ }
+    try { await updateHouse(h => recordGrocery(h, text, null, new Date(), store?.name ?? null)) } catch { /* ignore */ }
   })
 }
 
@@ -656,10 +653,7 @@ export function addIngredients(items: Ingredient[], store: Store | null) {
     const cal = listCal('grocery')
     if (!cal) throw new Error('Choose a shopping list first (Shopping tab).')
     const added: TaskItem[] = []
-    for (const i of items) {
-      const aisle = state.house.groceryHistory[i.item.toLowerCase()]?.aisle ?? null
-      added.push(await dav.createTask(cal, cap(i.item), null, [aisle, store?.name].filter(Boolean) as string[], i.amount))
-    }
+    for (const i of items) added.push(await dav.createTask(cal, cap(i.item), null, store ? [store.name] : [], i.amount))
     set({ groceries: [...state.groceries, ...added] })
     try { await updateHouse(h => items.reduce((acc, i) => recordGrocery(acc, cap(i.item), null, new Date(), store?.name ?? null), h)) } catch { /* ignore */ }
   })

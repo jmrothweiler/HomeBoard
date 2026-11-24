@@ -29,7 +29,6 @@ import java.time.ZoneId
 
 enum class ListKind { TODO, GROCERY }
 
-val AISLES = listOf("Produce", "Dairy", "Meat & Fish", "Bakery", "Pantry", "Frozen", "Drinks", "Household", "Personal care")
 
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val zone: ZoneId get() = ZoneId.systemDefault()
@@ -201,7 +200,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         storeName?.let { house.storeByName(it) }?.let { hexColor(it.color) } ?: HB.grocery
 
     fun storeOf(t: TaskItem): org.rothweiler.homeboard.core.Store? = t.categories.firstNotNullOfOrNull { house.storeByName(it) }
-    fun aisleOf(t: TaskItem): String? = t.categories.firstOrNull { c -> house.memberByName(c) == null && house.storeByName(c) == null }
 
     private fun replaceIn(kind: ListKind, t: TaskItem) {
         if (kind == ListKind.TODO) todos = todos.map { if (it.href == t.href) t else it }
@@ -251,27 +249,27 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         replaceIn(ListKind.TODO, updated)
     }
 
-    fun addGrocery(text: String, aisle: String?, store: org.rothweiler.homeboard.core.Store?, qty: String? = null) = act {
+    fun addGrocery(text: String, store: org.rothweiler.homeboard.core.Store?, qty: String? = null) = act {
         val cal = listCal(ListKind.GROCERY) ?: error("Choose a shopping list in Settings first.")
         val clean = text.trim()
         if (groceries.any { !it.done && it.summary.equals(clean, ignoreCase = true) && storeOf(it)?.id == store?.id }) return@act
-        val a = aisle ?: house.groceryHistory[clean.lowercase()]?.aisle
-        val t = Repo.io { Repo.dav.createTask(cal, clean, null, listOfNotNull(a, store?.name), qty?.ifBlank { null }) }
+        val t = Repo.io { Repo.dav.createTask(cal, clean, null, listOfNotNull(store?.name), qty?.ifBlank { null }) }
         groceries = groceries + t
-        runCatching { house = Repo.updateHouse { it.recordGrocery(clean, a, LocalDateTime.now(), store?.name) } }
+        runCatching { house = Repo.updateHouse { it.recordGrocery(clean, null, LocalDateTime.now(), store?.name) } }
     }
 
-    fun editGrocery(t: TaskItem, text: String, qty: String?, aisle: String?, store: org.rothweiler.homeboard.core.Store?) = act {
+    fun editGrocery(t: TaskItem, text: String, qty: String?, store: org.rothweiler.homeboard.core.Store?) = act {
         val updated = Repo.io {
             Repo.dav.updateTask(t) { v ->
                 v.setText("SUMMARY", text.trim())
                 v.setText("DESCRIPTION", qty?.ifBlank { null })
-                val keep = t.categories.filter { it !in AISLES && it != aisleOf(t) && house.storeByName(it) == null }
-                setCategories(v, keep + listOfNotNull(aisle, store?.name))
+                // Only the store is HomeBoard's; any other categories (e.g. old aisles) are left as they are.
+                val keep = t.categories.filter { house.storeByName(it) == null }
+                setCategories(v, keep + listOfNotNull(store?.name))
             }
         }
         replaceIn(ListKind.GROCERY, updated)
-        runCatching { house = Repo.updateHouse { it.recordGrocery(text, aisle, LocalDateTime.now(), store?.name) } }
+        runCatching { house = Repo.updateHouse { it.recordGrocery(text, null, LocalDateTime.now(), store?.name) } }
     }
 
     /* ---------------------------------------------------------------- stores */
@@ -695,10 +693,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         act(if (items.size == 1) "Added 1 item to Shopping" else "Added ${items.size} items to Shopping") {
             val cal = listCal(ListKind.GROCERY) ?: error("Choose a shopping list first (Shopping tab).")
             val added = Repo.io {
-                items.map { i ->
-                    val aisle = house.groceryHistory[i.item.lowercase()]?.aisle
-                    Repo.dav.createTask(cal, i.item.replaceFirstChar { it.uppercase() }, null, listOfNotNull(aisle, store?.name), i.amount)
-                }
+                items.map { i -> Repo.dav.createTask(cal, i.item.replaceFirstChar { it.uppercase() }, null, listOfNotNull(store?.name), i.amount) }
             }
             groceries = groceries + added
             runCatching {
