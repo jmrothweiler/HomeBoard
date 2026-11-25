@@ -1,5 +1,9 @@
 package org.rothweiler.homeboard.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -220,7 +224,7 @@ fun GroceryScreen(vm: HomeViewModel) {
                 StorePicker(vm, store, onSelect = { storeId = it?.id }, onAdd = { addingStore = true })
                 if (store != null) androidx.compose.material3.OutlinedIconButton(onClick = { editingStore = store },
                     modifier = Modifier.size(52.dp), shape = RoundedCornerShape(14.dp)) {
-                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Edit, "Rename or remove ${store.name}", tint = HB.muted)
+                    androidx.compose.material3.Icon(Icons.Filled.Edit, "Rename or remove ${store.name}", tint = HB.muted)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -257,7 +261,7 @@ private fun StorePicker(vm: HomeViewModel, selected: StoreT?, onSelect: (StoreT?
             androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
             Text("${selected?.name ?: "All stores"} · ${count(selected)}", color = HB.text, fontSize = 17.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
-            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, null, tint = HB.muted)
+            androidx.compose.material3.Icon(Icons.Filled.ArrowDropDown, null, tint = HB.muted)
         }
         androidx.compose.material3.DropdownMenu(menu, onDismissRequest = { menu = false }) {
             (listOf<StoreT?>(null) + vm.house.stores).forEach { st ->
@@ -294,10 +298,10 @@ private fun AddAgainPicker(vm: HomeViewModel, store: StoreT?) {
     var menu by remember { mutableStateOf(false) }
     Box {
         androidx.compose.material3.OutlinedButton(onClick = { menu = true }, modifier = Modifier.heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
-            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Refresh, null, tint = HB.muted, modifier = Modifier.size(20.dp))
+            androidx.compose.material3.Icon(Icons.Filled.Refresh, null, tint = HB.muted, modifier = Modifier.size(20.dp))
             androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
             Text("Add again", color = HB.text)
-            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, null, tint = HB.muted)
+            androidx.compose.material3.Icon(Icons.Filled.ArrowDropDown, null, tint = HB.muted)
         }
         androidx.compose.material3.DropdownMenu(menu, onDismissRequest = { menu = false }, modifier = Modifier.heightIn(max = 420.dp)) {
             Text(if (store != null) "ADD AGAIN AT ${store.name.uppercase()}" else "ADD AGAIN", color = HB.muted, fontSize = 12.sp,
