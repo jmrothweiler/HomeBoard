@@ -7,7 +7,7 @@ import {
 } from '../core/dates'
 import { describeRepeat, nth, type Repeat, type RepeatFreq } from '../core/repeat'
 import { overlaps, type CalEvent, type CalendarInfo } from '../core/dav'
-import { Btn, C, CAL_COLORS, Chip, ColorPicker, Dialog, Dot, Empty, Section, Seg, Switch } from './common'
+import { Btn, C, Chip, ColorPicker, Dialog, Dot, Empty, Section, Seg, Switch } from './common'
 
 const evColor = (e: CalEvent) => eventColor(e) ?? 'var(--neutral)'
 
@@ -362,8 +362,8 @@ const ordinalDay = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : n
 const toMin = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + m }
 
 /**
- * An event's own color: "Calendar" (no color of its own, so it follows its calendar), the same swatches as the
- * calendars, or a custom color.
+ * An event's own color: "Calendar" (no color of its own, so it follows its calendar), or the same swatches and
+ * custom color as a person's color (Settings → People).
  */
 export function EventColorChoices({ value, calendarColor, onChange, commit }: { value: string | null; calendarColor: string | null | undefined; onChange: (c: string | null) => void; commit?: boolean }) {
   return (
@@ -371,7 +371,7 @@ export function EventColorChoices({ value, calendarColor, onChange, commit }: { 
       <button class={value == null ? 'cal-color on' : 'cal-color'} onClick={() => onChange(null)} aria-pressed={value == null}>
         <span style={{ background: calendarColor ?? 'var(--calendar)' }} />Calendar
       </button>
-      <ColorPicker value={value ?? ''} options={CAL_COLORS} commit={commit} onChange={c => onChange(c)} />
+      <ColorPicker value={value ?? ''} commit={commit} onChange={c => onChange(c)} />
     </div>
   )
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -75,13 +76,13 @@ fun CalendarRows(vm: HomeViewModel) {
 }
 
 /**
- * An event's own color: "Calendar" (no color of its own, so it follows its calendar), the same swatches as the
- * calendars, or a custom color.
+ * An event's own color: "Calendar" (no color of its own, so it follows its calendar), or the same swatches and
+ * custom color as a person's color (Settings → People).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EventColorChoices(selected: String?, calendarColor: String?, onPick: (String?) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val none = selected == null
         Row(
             Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
@@ -92,13 +93,15 @@ fun EventColorChoices(selected: String?, calendarColor: String?, onPick: (String
             Box(Modifier.size(32.dp).clip(CircleShape).background(hexColor(calendarColor, HB.calendar)))
             Text("Calendar", fontSize = 16.sp)
         }
-        CAL_COLORS.forEach { hex ->
-            val on = selected.equals(hex, ignoreCase = true)
-            Box(Modifier.size(44.dp).clip(CircleShape).background(hexColor(hex))
-                .border(3.dp, if (on) HB.text else Color.Transparent, CircleShape)
-                .clickable { onPick(hex) })
+        // Exactly the person color picker (MemberDialog).
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.widthIn(max = 420.dp)) {
+            HB.swatches.forEach { c ->
+                Box(Modifier.size(48.dp).clip(CircleShape).background(hexColor(c))
+                    .border(3.dp, if (c.equals(selected, ignoreCase = true)) HB.text else Color.Transparent, CircleShape)
+                    .clickable { onPick(c) })
+            }
+            CustomColorSwatch(selected ?: HB.swatches.first(), HB.swatches) { onPick(it) }
         }
-        // A custom color shows as chosen; "Calendar" (none) shows the plain rainbow "+".
-        CustomColorSwatch(selected ?: CAL_COLORS.first(), CAL_COLORS, 44.dp) { onPick(it) }
     }
 }
