@@ -253,7 +253,9 @@ fun HomeBoardUi(vm: HomeViewModel, wall: Boolean, openRequest: MutableState<Stri
             }
     ) {
         val wide = maxWidth >= 840.dp
-        val rail = maxWidth >= 600.dp
+        // Side rail on tablets only, judged by the device itself: a phone keeps its bottom bar at every display size
+        // (Small makes everything smaller, which would otherwise look "wide enough" for the rail) and when turned sideways.
+        val rail = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
         // Tabs the household switched off are left out of the navigation.
         val tabKey = mapOf(Screen.WEATHER to "weather", Screen.TODO to "todo", Screen.GROCERY to "shopping", Screen.MEALS to "meals", Screen.CHORES to "chores", Screen.BOARD to "board", Screen.MEDS to "meds")
         val shown = Screen.values().filter { s -> tabKey[s]?.let { vm.tabVisible(it) } ?: true }

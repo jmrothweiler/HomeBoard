@@ -55,7 +55,7 @@ fun EventRow(vm: HomeViewModel, e: CalEvent, day: LocalDate, onClick: () -> Unit
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onClick).padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.width(5.dp).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(hexColor(cal?.color, HB.neutral)))
+        Box(Modifier.width(5.dp).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(hexColor(vm.eventColor(e), HB.neutral)))
         Text(whenText, color = if (past) HB.faint else HB.muted, modifier = Modifier.width(88.dp).padding(top = 2.dp))
         Column(Modifier.weight(1f)) {
             Text(e.title, fontSize = 19.sp, color = if (past) HB.faint else HB.text)

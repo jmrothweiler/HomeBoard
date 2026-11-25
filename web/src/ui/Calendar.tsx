@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import {
-  addEvent, calendarFor, chooseWeekView, deleteEvent, monthGridStart, showMonth, showWeek, useApp, writableEventCalendars, mealsCal,
+  addEvent, calendarFor, chooseWeekView, deleteEvent, eventColor, setEventColor, monthGridStart, showMonth, showWeek, useApp, writableEventCalendars, mealsCal,
 } from '../app'
 import {
   addDays, atStart, atTime, clock, dayName, dayOfMonth, dayShort, firstOfMonth, hhmm, isoDow, monthName, monthShort, shortDate, slotLabel, today, ymd, type LocalDate,
 } from '../core/dates'
 import { describeRepeat, nth, type Repeat, type RepeatFreq } from '../core/repeat'
 import { overlaps, type CalEvent, type CalendarInfo } from '../core/dav'
-import { Btn, C, Chip, Dialog, Dot, Empty, Section, Seg, Switch } from './common'
+import { Btn, C, CAL_COLORS, Chip, ColorPicker, Dialog, Dot, Empty, Section, Seg, Switch } from './common'
 
-const evColor = (e: CalEvent) => calendarFor(e)?.color ?? 'var(--neutral)'
+const evColor = (e: CalEvent) => eventColor(e) ?? 'var(--neutral)'
 
 export function EventRow({ e, day, onClick }: { e: CalEvent; day: LocalDate; onClick: () => void }) {
   const now = new Date()
@@ -221,6 +221,7 @@ export function EventDialog({ e, onClose }: { e: CalEvent; onClose: () => void }
     when = `${shortDate(ymd(e.start))} · ${clock(e.start)} – ${endDay}${clock(e.end)}`
   }
   const canDelete = !e.recurring && cal && !cal.readOnly
+  const [color, setColor] = useState<string | null>(e.color ?? null)
   return (
     <Dialog title={e.title} onClose={onClose} color={C.calendar} footer={<>
       {canDelete && <Btn kind="danger" class="left" onClick={() => { deleteEvent(e); onClose() }}>Delete</Btn>}
@@ -231,7 +232,11 @@ export function EventDialog({ e, onClose }: { e: CalEvent; onClose: () => void }
         {cal && <div class="hrow" style={{ color: 'var(--muted)' }}><Dot color={cal.color ?? 'var(--neutral)'} />{cal.name}</div>}
         {e.location && <div style={{ color: 'var(--muted)' }}>📍 {e.location}</div>}
         {e.notes && <div style={{ whiteSpace: 'pre-wrap' }}>{e.notes}</div>}
-        {e.recurring && <div style={{ color: 'var(--faint)', fontSize: '.9rem' }}>Repeating event — change it in your calendar app.</div>}
+        {cal && !cal.readOnly && <>
+          <label class="lbl">{e.recurring ? 'Color (every time it repeats)' : 'Color'}</label>
+          <EventColorChoices value={color} calendarColor={cal.color} commit onChange={c => { if (c !== color) { setColor(c); setEventColor(e, c) } }} />
+        </>}
+        {e.recurring && <div style={{ color: 'var(--faint)', fontSize: '.9rem' }}>Repeating event — change its time in your calendar app.</div>}
       </div>
     </Dialog>
   )
@@ -263,6 +268,7 @@ export function AddEventDialog({ day, onClose }: { day: LocalDate; onClose: () =
   const [ends, setEnds] = useState<'never' | 'until' | 'count'>('never')
   const [until, setUntil] = useState(addDays(day, 30))
   const [count, setCount] = useState('10')
+  const [color, setColor] = useState<string | null>(null)   // null = the calendar's color
   const length = ((toMin(end) - toMin(start)) % 1440 + 1440) % 1440 || 1440
   const freq: RepeatFreq | null = kind === 'none' ? null : kind === 'custom' ? unit : kind === 'daily' ? 'DAILY' : kind === 'weekly' ? 'WEEKLY' : kind === 'monthly' ? 'MONTHLY' : 'YEARLY'
   const interval = kind === 'custom' ? Math.max(1, Math.min(99, parseInt(every, 10) || 1)) : 1
@@ -277,7 +283,7 @@ export function AddEventDialog({ day, onClose }: { day: LocalDate; onClose: () =
     const s = allDay ? atStart(date) : atTime(date, start)
     let e = allDay ? atStart(addDays(date, 1)) : atTime(date, end)
     if (!allDay && end <= start) e = atTime(addDays(date, 1), end)   // runs past midnight
-    addEvent(cal!, title, s, e, allDay, location, notes, repeat)
+    addEvent(cal!, title, s, e, allDay, location, notes, repeat, color)
     onClose()
   }
   const changeStart = (v: string) => {
@@ -341,6 +347,8 @@ export function AddEventDialog({ day, onClose }: { day: LocalDate; onClose: () =
           <select class="select field" aria-label="Calendar" value={cal?.href} onChange={e => setCal(cals.find(c => c.href === e.currentTarget.value))}>
             {cals.map(c => <option key={c.href} value={c.href}>{c.name}</option>)}
           </select>
+          <label class="lbl">Color</label>
+          <EventColorChoices value={color} calendarColor={cal?.color} onChange={setColor} />
           <input class="field" placeholder="Where (optional)" aria-label="Where" value={location} onInput={e => setLocation(e.currentTarget.value)} />
           <textarea class="field" rows={2} placeholder="Notes (optional)" aria-label="Notes" value={notes} onInput={e => setNotes(e.currentTarget.value)} />
         </div>
@@ -352,3 +360,18 @@ export function AddEventDialog({ day, onClose }: { day: LocalDate; onClose: () =
 const fromMin = (n: number) => `${String(Math.floor(n / 60) % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
 const ordinalDay = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th')
 const toMin = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + m }
+
+/**
+ * An event's own color: "Calendar" (no color of its own, so it follows its calendar), the same swatches as the
+ * calendars, or a custom color.
+ */
+export function EventColorChoices({ value, calendarColor, onChange, commit }: { value: string | null; calendarColor: string | null | undefined; onChange: (c: string | null) => void; commit?: boolean }) {
+  return (
+    <div class="ev-colors">
+      <button class={value == null ? 'cal-color on' : 'cal-color'} onClick={() => onChange(null)} aria-pressed={value == null}>
+        <span style={{ background: calendarColor ?? 'var(--calendar)' }} />Calendar
+      </button>
+      <ColorPicker value={value ?? ''} options={CAL_COLORS} commit={commit} onChange={c => onChange(c)} />
+    </div>
+  )
+}

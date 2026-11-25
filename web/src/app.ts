@@ -294,11 +294,20 @@ function setCategories(v: ICalComponent, cats: string[]) {
 
 /* ---------------------------------------------------------------- events */
 
-export function addEvent(cal: CalendarInfo, title: string, start: Date, end: Date, allDay: boolean, location: string, notes: string, repeat: Repeat | null = null) {
+export function addEvent(cal: CalendarInfo, title: string, start: Date, end: Date, allDay: boolean, location: string, notes: string, repeat: Repeat | null = null,
+                         color: string | null = null) {
   return act('Event added', async () => {
-    await dav.createEvent(cal, title.trim(), start, end, allDay, location.trim() || null, notes.trim() || null, {}, repeat)
+    await dav.createEvent(cal, title.trim(), start, end, allDay, location.trim() || null, notes.trim() || null, {}, repeat, color)
     await Promise.all([loadToday(), loadMonth()])
   })
+}
+
+/** The color an event shows in: its own, or else its calendar's. */
+export const eventColor = (e: CalEvent) => e.color ?? calendarFor(e)?.color ?? null
+
+/** Gives an event (every occurrence, if it repeats) its own color; null goes back to the calendar's. */
+export function setEventColor(e: CalEvent, color: string | null) {
+  return act(null, async () => { await dav.setEventColor(e.href, color); await Promise.all([loadToday(), loadMonth()]) })
 }
 
 export function deleteEvent(e: CalEvent) {

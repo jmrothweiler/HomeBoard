@@ -55,6 +55,7 @@ data class CalEvent(
     val notes: String?,
     val recurring: Boolean,
     val recipeId: String? = null,     // set on HomeBoard dinner-plan events
+    val color: String? = null,        // the event's own color ("#rrggbb"); null = its calendar's
 ) {
     fun overlaps(day: LocalDate): Boolean {
         val a = day.atStartOfDay()
@@ -228,7 +229,8 @@ class DavClient(private val http: Http, baseUrl: String) {
     fun newObjectHref(cal: CalendarInfo, uid: String) = cal.href.trimEnd('/') + "/" + enc(uid) + ".ics"
 
     fun createEvent(cal: CalendarInfo, title: String, start: LocalDateTime, end: LocalDateTime, allDay: Boolean,
-                    location: String?, notes: String?, zone: ZoneId, extra: Map<String, String> = emptyMap(), repeat: Repeat? = null): String {
+                    location: String?, notes: String?, zone: ZoneId, extra: Map<String, String> = emptyMap(), repeat: Repeat? = null,
+                    color: String? = null): String {
         val uid = UUID.randomUUID().toString()
         val ev = ICalComponent("VEVENT")
         ev.set("UID", uid)
@@ -250,6 +252,7 @@ class DavClient(private val http: Http, baseUrl: String) {
         ev.setText("LOCATION", location)
         ev.setText("DESCRIPTION", notes)
         for ((k, v) in extra) ev.setText(k, v)
+        EventColors.write(ev, color)
         val href = newObjectHref(cal, uid)
         val vcal = wrap(ev)
         if (repeat != null && !allDay) vcal.children.add(0, Repeats.vtimezone(zone))
@@ -273,6 +276,22 @@ class DavClient(private val http: Http, baseUrl: String) {
         val href = newObjectHref(cal, uid)
         val etag = putCalendarObject(href, ICal.serialize(vcal), create = true)
         return TaskItem(href, etag, vcal)
+    }
+
+    /** Sets (or with null, clears) an event's own color, on every occurrence of a repeating event. */
+    fun setEventColor(href: String, color: String?) {
+        val r = http.execute("GET", abs(href), mapOf("Accept-Encoding" to "identity"))
+        check(r, "reading the event", 200)
+        val vcal = ICal.parse(r.body).firstOrNull() ?: throw DavException("The event couldn't be read.")
+        val events = vcal.children.filter { it.name == "VEVENT" }
+        if (events.isEmpty()) throw DavException("The event couldn't be read.")
+        for (ev in events) {
+            EventColors.write(ev, color)
+            ev.set("DTSTAMP", ICal.utc(Instant.now()))
+            ev.set("LAST-MODIFIED", ICal.utc(Instant.now()))
+            ev.text("SEQUENCE")?.toIntOrNull()?.let { ev.set("SEQUENCE", (it + 1).toString()) }
+        }
+        putCalendarObject(href, ICal.serialize(vcal), r.header("etag")?.let(::cleanEtag))
     }
 
     /** Applies [change] to the task's VTODO and saves it, keeping all other properties. */
@@ -415,6 +434,7 @@ ${if (color != null) "<ic:calendar-color>$color</ic:calendar-color>" else ""}
             notes = ev.text("DESCRIPTION")?.ifBlank { null },
             recurring = ev.get("RECURRENCE-ID") != null || ev.get("RRULE") != null,
             recipeId = ev.text("X-HOMEBOARD-RECIPE")?.ifBlank { null },
+            color = EventColors.read(ev),
         )
     }
 

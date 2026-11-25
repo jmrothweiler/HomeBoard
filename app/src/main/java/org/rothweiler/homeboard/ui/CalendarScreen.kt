@@ -194,7 +194,7 @@ private fun WeekGrid(vm: HomeViewModel, ws: LocalDate, openEvent: (CalEvent) -> 
                 Column(Modifier.weight(1f).padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     allDay.filter { it.overlaps(d) }.forEach { e ->
                         Text(e.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(hexColor(vm.calendarFor(e)?.color, HB.calendar))
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(hexColor(vm.eventColor(e), HB.calendar))
                                 .clickable { openEvent(e) }.padding(horizontal = 7.dp, vertical = 4.dp))
                     }
                 }
@@ -232,7 +232,7 @@ private fun WeekGrid(vm: HomeViewModel, ws: LocalDate, openEvent: (CalEvent) -> 
                         val top = java.time.Duration.between(d.atTime(firstHour, 0), s).toMinutes() * HOUR_DP / 60f
                         val height = maxOf(22f, java.time.Duration.between(s, en).toMinutes() * HOUR_DP / 60f - 2f)
                         val past = e.end < java.time.LocalDateTime.now()
-                        val c = hexColor(vm.calendarFor(e)?.color, HB.calendar)
+                        val c = hexColor(vm.eventColor(e), HB.calendar)
                         Column(
                             Modifier.offset(x = colW / laneCount * lanes[idx], y = top.dp)
                                 .width(colW / laneCount).height(height.dp).padding(horizontal = 2.dp)
@@ -297,7 +297,7 @@ private fun DayCell(vm: HomeViewModel, day: LocalDate, evs: List<CalEvent>, inMo
         }
         if (wide) {
             evs.take(3).forEach { e ->
-                val c = hexColor(vm.calendarFor(e)?.color, HB.neutral)
+                val c = hexColor(vm.eventColor(e), HB.neutral)
                 val label = (if (e.allDay || e.start.toLocalDate() != day) "" else fmtTime(e.start.toLocalTime()).replace(":00", "").replace(" ", "").lowercase() + " ") + e.title
                 Text(label, fontSize = 12.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(c).padding(horizontal = 5.dp, vertical = 1.dp))
@@ -305,7 +305,7 @@ private fun DayCell(vm: HomeViewModel, day: LocalDate, evs: List<CalEvent>, inMo
             if (evs.size > 3) Text("+${evs.size - 3} more", fontSize = 12.sp, color = HB.muted)
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(start = 3.dp)) {
-                evs.take(4).forEach { e -> Dot(hexColor(vm.calendarFor(e)?.color, HB.neutral), 7) }
+                evs.take(4).forEach { e -> Dot(hexColor(vm.eventColor(e), HB.neutral), 7) }
             }
         }
     }
@@ -322,18 +322,23 @@ fun EventDetailDialog(vm: HomeViewModel, e: CalEvent, onClose: () -> Unit) {
         "${fmtDate(e.start.toLocalDate())} · ${fmtTime(e.start.toLocalTime())} – $endDay${fmtTime(e.end.toLocalTime())}"
     }
     val canDelete = !e.recurring && cal != null && !cal.readOnly
+    var color by remember(e.href) { mutableStateOf(e.color) }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(e.title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(whenText, fontSize = 18.sp)
                 if (cal != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Dot(hexColor(cal.color)); Text(cal.name, color = HB.muted)
                 }
                 e.location?.let { Text(it, color = HB.muted) }
                 e.notes?.let { Text(it) }
-                if (e.recurring) Text("Repeating event — change it in your calendar app.", color = HB.faint, fontSize = 14.sp)
+                if (cal != null && !cal.readOnly) {
+                    FieldLabel(if (e.recurring) "Color (every time it repeats)" else "Color")
+                    EventColorChoices(color, cal.color) { c -> if (c != color) { color = c; vm.setEventColor(e, c) } }
+                }
+                if (e.recurring) Text("Repeating event — change its time in your calendar app.", color = HB.faint, fontSize = 14.sp)
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },

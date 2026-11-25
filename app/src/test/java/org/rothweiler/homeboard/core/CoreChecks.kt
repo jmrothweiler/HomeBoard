@@ -21,7 +21,7 @@ object CoreChecks {
 
     fun runAll(): Int {
         count = 0
-        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport(); medRange(); repeats(); photos()
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport(); medRange(); repeats(); photos(); eventColors()
         return count
     }
 
@@ -171,6 +171,8 @@ END:VCALENDAR
         var proxyMangle: ((String) -> String)? = null   // simulates a web server rewriting ETags
         var calHeaders: Map<String, String> = emptyMap()
         var lastPut: String? = null
+        val calObjects = HashMap<String, String>()
+        var lastIfMatch: String? = null
 
         override fun execute(method: String, url: String, headers: Map<String, String>, body: String?, contentType: String?): HttpResult {
             requests.add("$method $url")
@@ -184,7 +186,12 @@ END:VCALENDAR
                 method == "PROPPATCH" -> ms(propstat(path, "403 Forbidden"))
                 method == "REPORT" && path.endsWith("/personal/") -> ms(EVENTS)
                 method == "REPORT" && path.endsWith("/groceries/") -> ms(TASKS)
-                method == "PUT" && path.startsWith("/remote.php/dav/calendars/") -> { lastPut = body; HttpResult(201, mapOf("etag" to "\"new\""), "") }
+                method == "PUT" && path.startsWith("/remote.php/dav/calendars/") -> {
+                    lastPut = body; calObjects[path] = body.orEmpty(); lastIfMatch = headers["If-Match"]
+                    HttpResult(201, mapOf("etag" to "\"new\""), "")
+                }
+                method == "GET" && path.startsWith("/remote.php/dav/calendars/") ->
+                    calObjects[path]?.let { HttpResult(200, mapOf("etag" to "\"c1\""), it) } ?: HttpResult(404, emptyMap(), "")
                 path.startsWith("/remote.php/dav/files/") -> fileOp(method, path, headers, body)
                 else -> HttpResult(404, emptyMap(), "")
             }
@@ -247,6 +254,48 @@ END:VCALENDAR
             "RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261218T055959Z" in ics && ics.indexOf("BEGIN:VTIMEZONE") < ics.indexOf("BEGIN:VEVENT"), "repeating event: $ics")
         dav.createEvent(cal, "Dentist", tue.atTime(t), tue.atTime(18, 0), false, null, null, z)
         check("DTSTART:20261110T233000Z" in (fake.lastPut ?: "") && "RRULE" !in (fake.lastPut ?: ""), "one-off event unchanged")
+    }
+
+    fun eventColors() {
+        eq(EventColors.nameFor("#1e90ff"), "dodgerblue", "exact name")
+        eq(EventColors.nameFor("#2d9cdb"), EventColors.nameFor("#2d9cdb"), "nearest name is stable")
+        check(EventColors.nameFor("#ec4899") in setOf("hotpink", "palevioletred", "deeppink", "mediumvioletred"), "pink → a pink: ${EventColors.nameFor("#ec4899")}")
+        eq(EventColors.hexOf("DodgerBlue"), "#1e90ff", "name to hex")
+        eq(EventColors.hexOf("#ABCDEF"), "#abcdef", "hex color value")
+        eq(EventColors.hexOf("not-a-color"), null, "unknown")
+        val ev = ICalComponent("VEVENT")
+        EventColors.write(ev, "#2D9CDB")
+        eq(EventColors.read(ev), "#2d9cdb", "exact color kept")
+        check(ev.text("COLOR") == EventColors.nameFor("#2d9cdb"), "standard COLOR written")
+        ev.set("COLOR", "crimson")   // changed in Nextcloud's calendar
+        eq(EventColors.read(ev), "#dc143c", "a color changed elsewhere wins")
+        EventColors.write(ev, null)
+        check(ev.get("COLOR") == null && ev.get(EventColors.EXACT) == null, "cleared")
+        val plain = ICalComponent("VEVENT"); plain.set("COLOR", "teal")
+        eq(EventColors.read(plain), "#008080", "COLOR alone (from Nextcloud)")
+
+        val fake = FakeNextcloud()
+        val dav = DavClient(fake, "https://cloud.example.com/")
+        val cal = dav.listCalendars().first { it.hasEvents && !it.readOnly }
+        val z = java.time.ZoneId.of("America/Chicago")
+        val t = LocalDateTime.of(2026, 11, 26, 16, 30)
+        val href = dav.createEvent(cal, "Piano", t, t.plusHours(1), false, null, null, z, color = "#ff69b4")
+        check("COLOR:hotpink" in (fake.lastPut ?: "") && "X-HOMEBOARD-COLOR:#ff69b4" in (fake.lastPut ?: ""), "new event colored: ${fake.lastPut}")
+        dav.createEvent(cal, "Plain", t, t.plusHours(1), false, null, null, z)
+        check("COLOR" !in (fake.lastPut ?: ""), "no color unless picked")
+        // A repeating event with a changed occurrence: every part gets the color.
+        val path = href.removePrefix("https://cloud.example.com")
+        fake.calObjects[path] = fake.calObjects[path]!!.replace("END:VCALENDAR",
+            "BEGIN:VEVENT\r\nUID:x\r\nRECURRENCE-ID:20261203T223000Z\r\nDTSTART:20261203T233000Z\r\nSUMMARY:Piano (late)\r\nEND:VEVENT\r\nEND:VCALENDAR")
+        dav.setEventColor(href, "#3cb371")
+        val saved = fake.lastPut ?: ""
+        eq(Regex("COLOR:mediumseagreen").findAll(saved).count(), 2, "both parts recolored")
+        eq(fake.lastIfMatch, "\"c1\"", "saved only if unchanged since read")
+        dav.setEventColor(href, null)
+        check("COLOR" !in (fake.lastPut ?: ""), "back to the calendar's color")
+        // Reading events: the color comes through.
+        val evs = dav.events(cal, java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.Instant.parse("2027-01-01T00:00:00Z"), z)
+        check(evs.all { it.color == null }, "events without colors")
     }
 
     fun medRange() {

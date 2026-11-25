@@ -211,11 +211,20 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun writableEventCalendars() = calendars.filter { it.hasEvents && !it.readOnly }
 
     fun addEvent(cal: CalendarInfo, title: String, start: LocalDateTime, end: LocalDateTime, allDay: Boolean, location: String?, notes: String?,
-                 repeat: org.rothweiler.homeboard.core.Repeat? = null) =
+                 repeat: org.rothweiler.homeboard.core.Repeat? = null, color: String? = null) =
         act("Event added") {
-            Repo.io { Repo.dav.createEvent(cal, title.trim(), start, end, allDay, location?.ifBlank { null }, notes?.ifBlank { null }, zone, repeat = repeat) }
+            Repo.io { Repo.dav.createEvent(cal, title.trim(), start, end, allDay, location?.ifBlank { null }, notes?.ifBlank { null }, zone, repeat = repeat, color = color) }
             loadToday(); loadMonth()
         }
+
+    /** The color an event shows in: its own, or else its calendar's. */
+    fun eventColor(e: CalEvent): String? = e.color ?: calendarFor(e)?.color
+
+    /** Gives an event (every occurrence, if it repeats) its own color; null goes back to the calendar's. */
+    fun setEventColor(e: CalEvent, color: String?) = act {
+        Repo.io { Repo.dav.setEventColor(e.href, color) }
+        loadToday(); loadMonth()
+    }
 
     fun deleteEvent(e: CalEvent) = act("Event deleted") {
         Repo.io { Repo.dav.delete(e.href) }

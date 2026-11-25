@@ -12,6 +12,9 @@ export const C = {
 }
 
 /** Colors offered for people, stores and other things. */
+/** Colors offered for calendars and events. */
+export const CAL_COLORS = ['#1e6fd9', '#2d9cdb', '#14b8a6', '#22b573', '#84cc16', '#e8a100', '#ff7a3d', '#d14343', '#ec4899', '#8b5cf6', '#795548']
+
 export const SWATCHES = ['#2d9cdb', '#ec4899', '#22b573', '#ff7a3d', '#8b5cf6', '#ffc24b', '#14b8a6', '#f0444f', '#64748b']
 
 const cv = (c: string) => ({ '--c': c } as JSX.CSSProperties)
@@ -151,7 +154,7 @@ export function Prompt(p: { title: string; label: string; initial?: string; ok: 
  * continuously while dragging (for colours that are saved straight away).
  */
 export function ColorPicker({ value, onChange, options = SWATCHES, round = true, commit = false }: { value: string; onChange: (c: string) => void; options?: string[]; round?: boolean; commit?: boolean }) {
-  const custom = !options.some(o => o.toLowerCase() === value.toLowerCase())
+  const custom = !!value && !options.some(o => o.toLowerCase() === value.toLowerCase())
   const r = round ? '50%' : '8px'
   return (
     <div class="swatches">

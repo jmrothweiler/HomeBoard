@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Swatches offered for calendar colours (followed by the usual custom-colour circle). */
-private val CAL_COLORS = listOf("#1e6fd9", "#2d9cdb", "#14b8a6", "#22b573", "#84cc16", "#e8a100", "#ff7a3d", "#d14343", "#ec4899", "#8b5cf6", "#795548")
+internal val CAL_COLORS = listOf("#1e6fd9", "#2d9cdb", "#14b8a6", "#22b573", "#84cc16", "#e8a100", "#ff7a3d", "#d14343", "#ec4899", "#8b5cf6", "#795548")
 
 /**
  * Settings → Calendars to show: each calendar with its colour (tap to change it, saved in Nextcloud) and
@@ -72,4 +72,33 @@ fun CalendarRows(vm: HomeViewModel) {
     Text("Which calendars show is saved on this device. Tap a colour to change it; colours are saved in Nextcloud, so they " +
         "match the Nextcloud Calendar app and every device signed in to your account.", color = HB.faint, fontSize = 13.sp,
         modifier = Modifier.padding(top = 8.dp))
+}
+
+/**
+ * An event's own color: "Calendar" (no color of its own, so it follows its calendar), the same swatches as the
+ * calendars, or a custom color.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EventColorChoices(selected: String?, calendarColor: String?, onPick: (String?) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val none = selected == null
+        Row(
+            Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                .border(if (none) 3.dp else 1.dp, if (none) HB.text else HB.line, androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                .clickable { onPick(null) }.padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(hexColor(calendarColor, HB.calendar)))
+            Text("Calendar", fontSize = 16.sp)
+        }
+        CAL_COLORS.forEach { hex ->
+            val on = selected.equals(hex, ignoreCase = true)
+            Box(Modifier.size(44.dp).clip(CircleShape).background(hexColor(hex))
+                .border(3.dp, if (on) HB.text else Color.Transparent, CircleShape)
+                .clickable { onPick(hex) })
+        }
+        // A custom color shows as chosen; "Calendar" (none) shows the plain rainbow "+".
+        CustomColorSwatch(selected ?: CAL_COLORS.first(), CAL_COLORS, 44.dp) { onPick(it) }
+    }
 }

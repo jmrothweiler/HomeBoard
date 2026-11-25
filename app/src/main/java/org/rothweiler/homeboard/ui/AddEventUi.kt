@@ -66,6 +66,7 @@ fun AddEventDialog(vm: HomeViewModel, day: LocalDate, onClose: () -> Unit) {
     var ends by remember { mutableStateOf(Ends.NEVER) }
     var until by remember { mutableStateOf(day.plusDays(30)) }
     var count by remember { mutableStateOf("10") }
+    var color by remember { mutableStateOf<String?>(null) }   // null = the calendar's color
 
     val length = ((minutes(end) - minutes(start)) % 1440 + 1440) % 1440
     val freq = when (kind) {
@@ -155,6 +156,8 @@ fun AddEventDialog(vm: HomeViewModel, day: LocalDate, onClose: () -> Unit) {
                         else Repeats.describe(repeat, date).replaceFirst(Regex("^([^,]*)"), "$1, $timeText"),
                         color = if (untilBad) HB.bad else HB.muted, fontSize = 15.sp)
                     Picker("Calendar", cals, cal ?: cals.first(), { it.name }, leading = { Dot(hexColor(it.color)) }) { cal = it }
+                    FieldLabel("Color")
+                    EventColorChoices(color, cal?.color) { color = it }
                     OutlinedTextField(location, { location = it }, label = { Text("Where (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(notes, { notes = it }, label = { Text("Notes (optional)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 }
@@ -168,7 +171,7 @@ fun AddEventDialog(vm: HomeViewModel, day: LocalDate, onClose: () -> Unit) {
                     end <= start -> date.plusDays(1).atTime(end)    // runs past midnight
                     else -> date.atTime(end)
                 }
-                vm.addEvent(cal!!, title, s, e, allDay, location, notes, repeat)
+                vm.addEvent(cal!!, title, s, e, allDay, location, notes, repeat, color)
                 onClose()
             }) { Text("Save") }
         },

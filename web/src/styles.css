@@ -464,3 +464,10 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
   .shop-add > .dd-wrap { flex: 1 1 auto; }
   .shop-add > .dd-wrap > .dd-btn { width: 100%; justify-content: center; }
 }
+
+/* event colors */
+.ev-colors { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.cal-color { display: inline-flex; align-items: center; gap: .5rem; height: 2.4rem; padding: 0 .9rem 0 .3rem; border-radius: 1.2rem; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
+.cal-color span { width: 1.8rem; height: 1.8rem; border-radius: 50%; display: block; }
+.cal-color.on { border: 3px solid var(--text); padding-left: calc(.3rem - 2px); }

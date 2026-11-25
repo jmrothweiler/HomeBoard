@@ -1,5 +1,6 @@
 /* Minimal CalDAV + WebDAV client for Nextcloud (port of the Android app's Dav.kt). */
 import { localStamp, rrule, vtimezone, type Repeat } from './repeat'
+import { readEventColor, writeEventColor } from './eventColor'
 import { ICal, ICalComponent } from './ical'
 import { ymd, type LocalDate } from './dates'
 import { parseXml, type XNode } from './xml'
@@ -46,6 +47,7 @@ export interface CalEvent {
   notes: string | null
   recurring: boolean
   recipeId: string | null
+  color?: string | null        // the event's own color ("#rrggbb"); null = its calendar's
 }
 
 /** True if the event touches the given local day. */
@@ -290,7 +292,8 @@ export class DavClient {
   newObjectHref(cal: CalendarInfo, uid: string) { return cal.href.replace(/\/+$/, '') + '/' + enc(uid) + '.ics' }
 
   async createEvent(cal: CalendarInfo, title: string, start: Date, end: Date, allDay: boolean,
-                    location: string | null, notes: string | null, extra: Record<string, string> = {}, repeat: Repeat | null = null): Promise<string> {
+                    location: string | null, notes: string | null, extra: Record<string, string> = {}, repeat: Repeat | null = null,
+                    color: string | null = null): Promise<string> {
     const uid = uuid()
     const ev = new ICalComponent('VEVENT')
     const now = ICal.utc(new Date())
@@ -314,6 +317,7 @@ export class DavClient {
     ev.setText('LOCATION', location)
     ev.setText('DESCRIPTION', notes)
     for (const [k, v] of Object.entries(extra)) ev.setText(k, v)
+    writeEventColor(ev, color)
     const href = this.newObjectHref(cal, uid)
     const vcal = wrap(ev)
     if (repeat && !allDay) vcal.children.unshift(vtimezone())
@@ -338,6 +342,23 @@ export class DavClient {
     const href = this.newObjectHref(cal, uid)
     const etag = await this.putCalendarObject(href, ICal.serialize(vcal), null, true)
     return new TaskItem(href, etag, vcal)
+  }
+
+  /** Sets (or with null, clears) an event's own color, on every occurrence of a repeating event. */
+  async setEventColor(href: string, color: string | null) {
+    const r = this.check(await this.http.execute('GET', this.abs(href), { 'Accept-Encoding': 'identity', 'Cache-Control': 'no-cache' }), 'reading the event', 200)
+    const vcal = ICal.parse(r.body)[0]
+    const events = vcal?.children.filter(c => c.name === 'VEVENT') ?? []
+    if (!events.length) throw new DavError("The event couldn't be read.")
+    const now = ICal.utc(new Date())
+    for (const ev of events) {
+      writeEventColor(ev, color)
+      ev.set('DTSTAMP', now)
+      ev.set('LAST-MODIFIED', now)
+      const seq = Number(ev.text('SEQUENCE'))
+      if (ev.get('SEQUENCE') && Number.isFinite(seq)) ev.set('SEQUENCE', String(seq + 1))
+    }
+    await this.putCalendarObject(href, ICal.serialize(vcal), r.headers['etag'] ? cleanEtag(r.headers['etag']) : null)
   }
 
   /** Applies `change` to the task's VTODO and saves it, keeping every other property. */
@@ -480,5 +501,6 @@ function toEvent(ev: ICalComponent, href: string, calHref: string): CalEvent | n
     notes: ev.text('DESCRIPTION')?.trim() || null,
     recurring: ev.get('RECURRENCE-ID') != null || ev.get('RRULE') != null,
     recipeId: ev.text('X-HOMEBOARD-RECIPE')?.trim() || null,
+    color: readEventColor(ev),
   }
 }

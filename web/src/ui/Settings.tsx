@@ -8,6 +8,7 @@ import { hasEvents, hasTasks } from '../core/dav'
 import { binsOn, newId, nextPickup, type Member, type Pickup } from '../core/house'
 import type { WeatherPlace } from '../core/weather'
 import { PhotoSaverSettings } from './PhotoSaver'
+import { CAL_COLORS } from './common'
 import { Btn, C, Chip, ColorPicker, Confirm, Dialog, Dot, Icon, Link, Section, Seg, Switch, SWATCHES } from './common'
 
 function Toggle({ title, sub, on, onChange, color }: { title: string; sub?: string; on: boolean; onChange: (v: boolean) => void; color?: string }) {
@@ -24,7 +25,6 @@ const nextOn = (wd: number, from: LocalDate) => { let d = from; while (isoDow(d)
 const longDate = (d: LocalDate) => `${dayName(d)}, ${monthShort(d)} ${dayOfMonth(d)}`
 
 /** Swatches offered for calendar colours (the last circle opens a full colour picker). */
-const CAL_COLORS = ['#1e6fd9', '#2d9cdb', '#14b8a6', '#22b573', '#84cc16', '#e8a100', '#ff7a3d', '#d14343', '#ec4899', '#8b5cf6', '#795548']
 
 const PHONE_TAB_CHOICES: [string, string][] = [['today', 'Today'], ['calendar', 'Calendar'], ['weather', 'Weather'], ['todo', 'To-Do'],
   ['shopping', 'Shopping'], ['meals', 'Meals'], ['chores', 'Chores'], ['board', 'Board'], ['meds', 'Meds']]
