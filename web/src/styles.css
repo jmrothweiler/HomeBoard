@@ -462,7 +462,8 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 .shop-head h1 { flex: 0 0 auto; min-width: 0; }
 .shop-add { flex-wrap: wrap; }
 @media (max-width: 640px) {
-  .shop-add > input:first-child { flex: 1 1 100% !important; min-width: 0 !important; }
+  .shop-add > .add-box { flex: 1 1 100% !important; min-width: 0 !important; }
+  .shop-add > .add-box .dd-menu { right: 0; }
   .shop-add > input, .shop-add > select { flex: 1 1 calc(50% - .3rem) !important; min-width: 0 !important; }
   .shop-add > .dd-wrap { flex: 1 1 auto; }
   .shop-add > .dd-wrap > .dd-btn { width: 100%; justify-content: center; }
@@ -481,3 +482,4 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
   .prn-row > .grow { min-width: 0; flex: 1 1 50%; }
   .prn-row > .pill { margin-left: auto; }
 }
+.add-box .dd-menu { min-width: max(100%, 15rem); }

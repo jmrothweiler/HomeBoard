@@ -71,8 +71,9 @@ Tip: the wall tablet can use a separate "family" Nextcloud account that everythi
 - **Shopping:** one shared list, split by store. The store dropdown at the top shows **All stores** (everything,
   grouped by store) or one store's items, A–Z, with how many are on the list for each; **+ Add a store…** is at the
   bottom of it, and the pencil next to it renames or removes the store you're looking at (its items become
-  "Any store"). Items can also be "Any store". **Add again** is a dropdown of things bought before that aren't on
-  the list, newest first; tap as many as you need. Each store can have an icon: type its
+  "Any store"). Items can also be "Any store". Tapping the **Add an item…** box lists things bought before that
+  aren't on the list (newest first); typing narrows the list. Tap as many as you need, or press Enter to add exactly
+  what you typed. Each store can have an icon: type its
   website and tap **Get icon from website** (it uses the site's own icon, falling back to DuckDuckGo's
   icon service), and **Use the icon's color** to match the store's color to its logo.
 

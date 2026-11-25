@@ -29,6 +29,23 @@ export const medFinished = (m: Med, today: LocalDate) => !!m.end && today > m.en
 export type DoseState = 'taken' | 'skipped' | 'snoozed'
 export interface DoseLog { state: DoseState; at: Date; by: string | null; snoozeUntil: Date | null }
 export interface GroceryUse { text: string; aisle: string | null; count: number; last: Date | null; store: string | null }
+
+/**
+ * Things bought before, to add again from the shopping list's Add box: not already on the list, at `store` when one
+ * is chosen, and containing what's been typed (`query`). Names that start with it come first, then newest first.
+ * Same rules as the Android app (groceryAgain in House.kt).
+ */
+export function groceryAgain(history: Record<string, GroceryUse>, onList: Set<string>, store: string | null, query: string, max = 40): GroceryUse[] {
+  const q = query.trim().toLowerCase()
+  return Object.entries(history)
+    .filter(([k, g]) => !onList.has(k) && (!store || (g.store ?? '').toLowerCase() === store.toLowerCase()) && (!q || g.text.toLowerCase().includes(q)))
+    .map(([, g]) => g)
+    .sort((a, b) => {
+      const sa = q && !a.text.toLowerCase().startsWith(q) ? 1 : 0, sb = q && !b.text.toLowerCase().startsWith(q) ? 1 : 0
+      return sa - sb || (b.last?.getTime() ?? 0) - (a.last?.getTime() ?? 0) || b.count - a.count || a.text.toLowerCase().localeCompare(b.text.toLowerCase())
+    })
+    .slice(0, max)
+}
 export interface Store { id: string; name: string; color: string; website: string | null; icon: string | null }
 export interface BoardInfo { id: string; name: string }
 

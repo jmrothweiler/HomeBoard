@@ -6,7 +6,7 @@ import {
 } from '../app'
 import { addDays, dayOfMonth, monthShort, shortDate, today, type LocalDate } from '../core/dates'
 import { hasTasks, type TaskItem } from '../core/dav'
-import { newId, storeByName, type Member, type Store } from '../core/house'
+import { groceryAgain, newId, storeByName, type Member, type Store } from '../core/house'
 import { Btn, C, Check, Chip, ColorPicker, Confirm, Dialog, Dot, Empty, MemberTag, Section, StoreIcon } from './common'
 
 /* ---------------------------------------------------------------- shared */
@@ -242,30 +242,47 @@ function StorePicker({ store, onSelect, onAdd }: { store: Store | null; onSelect
   )
 }
 
-/** Things bought before that aren't on the list now, newest first; picking one adds it (the menu stays open for more). */
-function AddAgain({ store }: { store: Store | null }) {
+/**
+ * The Add box: type a new item, or pick something bought before. Focusing it lists past items that aren't on the list
+ * (newest first); typing narrows them. Picking one adds it, and the list stays open for more.
+ */
+function AddItemBox({ store, text, setText, onAdd }: { store: Store | null; text: string; setText: (t: string) => void; onAdd: () => void }) {
   const s = useApp()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const out = (e: Event) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('pointerdown', out)
+    return () => document.removeEventListener('pointerdown', out)
+  }, [open])
   const onList = new Set(s.groceries.filter(g => !g.done).map(g => g.summary.toLowerCase()))
-  const items = Object.entries(s.house.groceryHistory)
-    .filter(([k, g]) => !onList.has(k) && (!store || (g.store ?? '').toLowerCase() === store.name.toLowerCase()))
-    .sort((a, b) => ((b[1].last?.getTime() ?? 0) - (a[1].last?.getTime() ?? 0)) || (b[1].count - a[1].count))
-    .slice(0, 40).map(([, g]) => g)
-  if (!items.length) return null
+  const items = groceryAgain(s.house.groceryHistory, onList, store?.name ?? null, text)
+  const typed = text.trim()
+  const exact = !!typed && (items.some(g => g.text.toLowerCase() === typed.toLowerCase()) || onList.has(typed.toLowerCase()))
+  const show = open && (items.length > 0 || (!!typed && !exact))
+  // Keep the box focused while tapping the list, so the keyboard stays up for more.
+  const keep = (e: Event) => e.preventDefault()
   return (
-    <DropMenu label="Add again" align="right" button={<><span aria-hidden="true">↻</span>Add again</>}>
-      {() => <>
-        <div class="dd-head">{store ? `Add again at ${store.name}` : 'Add again'}</div>
+    <div class="dd-wrap add-box" ref={ref} style={{ flex: 3, minWidth: '14rem' }}>
+      <input class="field" style={{ width: '100%' }} placeholder={store ? `Add an item for ${store.name}…` : 'Add an item…'} aria-label="New item"
+        role="combobox" aria-expanded={show} aria-autocomplete="list" autoComplete="off"
+        value={text} onFocus={() => setOpen(true)} onInput={e => { setText(e.currentTarget.value); setOpen(true) }}
+        onKeyDown={e => { if (e.key === 'Enter') onAdd(); if (e.key === 'Escape') setOpen(false) }} />
+      {show && <div class="dd-menu" role="listbox">
+        {items.length > 0 && <div class="dd-head">{store ? `Add again at ${store.name}` : 'Add again'}</div>}
         {items.map(g => {
           const st = store ?? (g.store ? storeByName(s.house, g.store) ?? null : null)
           return (
-            <button key={g.text} role="menuitem" class="dd-item" onClick={() => addGrocery(g.text, st)}>
+            <button key={g.text} role="option" class="dd-item" onPointerDown={keep} onClick={() => { addGrocery(g.text, st); setText('') }}>
               {st ? <StoreIcon store={st} size={1.3} /> : <Dot color={C.grocery} size={0.6} />}
               <span class="grow">{g.text}</span>{!st && !store && <span class="n">Any store</span>}
             </button>
           )
         })}
-      </>}
-    </DropMenu>
+        {typed && !exact && <button role="option" class="dd-item" style={{ color: C.grocery, fontWeight: 700 }} onPointerDown={keep} onClick={onAdd}>+ Add “{typed}”</button>}
+      </div>}
+    </div>
   )
 }
 
@@ -299,15 +316,13 @@ function ShoppingBody({ store, onEdit }: { store: Store | null; onEdit: (t: Task
   return (
     <>
       <div class="hrow shop-add">
-        <input class="field" style={{ flex: 3, minWidth: '14rem' }} placeholder={store ? `Add an item for ${store.name}…` : 'Add an item…'} aria-label="New item"
-          value={text} onInput={e => setText(e.currentTarget.value)} onKeyDown={e => e.key === 'Enter' && add()} />
+        <AddItemBox store={store} text={text} setText={setText} onAdd={add} />
         <input class="field" style={{ flex: 1, minWidth: '6rem' }} placeholder="How many" aria-label="How many" value={qty} onInput={e => setQty(e.currentTarget.value)} onKeyDown={e => e.key === 'Enter' && add()} />
         {!store && s.house.stores.length > 0 && (
           <select class="select field" style={{ flex: 1, minWidth: '9rem' }} aria-label="Store for the new item" value={addTo} onChange={e => setAddTo(e.currentTarget.value)}>
             <option value="">Any store</option>{s.house.stores.map(st => <option key={st.id} value={st.id}>{st.name}</option>)}
           </select>
         )}
-        <AddAgain store={store} />
         <Btn kind="pri" color={tint} disabled={!text.trim()} onClick={add}>Add</Btn>
       </div>
       <Section title={store?.name ?? 'All stores'} color={tint}>

@@ -40,6 +40,21 @@ data class DoseLog(val state: DoseState, val at: LocalDateTime, val by: String?,
 
 data class GroceryUse(val text: String, val aisle: String?, val count: Int, val last: LocalDateTime?, val store: String? = null)
 
+/**
+ * Things bought before, to add again from the shopping list's Add box: not already on the list, at [store] when one
+ * is chosen, and containing what's been typed ([query]). Names that start with it come first, then newest first.
+ * The web app has the same rules (house.ts).
+ */
+fun groceryAgain(history: Map<String, GroceryUse>, onList: Set<String>, store: String?, query: String, max: Int = 40): List<GroceryUse> {
+    val q = query.trim().lowercase()
+    return history.entries
+        .filter { (k, g) -> k !in onList && (store == null || g.store.equals(store, ignoreCase = true)) && (q.isEmpty() || g.text.lowercase().contains(q)) }
+        .map { it.value }
+        .sortedWith(compareBy<GroceryUse> { if (q.isNotEmpty() && !it.text.lowercase().startsWith(q)) 1 else 0 }
+            .thenByDescending { it.last }.thenByDescending { it.count }.thenBy { it.text.lowercase() })
+        .take(max)
+}
+
 /** A shop the family buys from. Shopping items are tagged with the store's name. */
 data class Store(
     val id: String,

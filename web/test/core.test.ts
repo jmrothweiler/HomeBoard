@@ -312,3 +312,21 @@ describe('recipe editing', () => {
     expect((await cb.list()).some(r => r.id === id)).toBe(false)
   })
 })
+
+describe('add again suggestions', () => {
+  it('match the Android app', async () => {
+    const { groceryAgain } = await import('../src/core/house')
+    const t = new Date(2026, 10, 25, 12)
+    const d = (n: number) => new Date(t.getTime() - n * 86400000)
+    const h = {
+      coffee: { text: 'Coffee', aisle: null, count: 3, last: d(5), store: 'Costco' },
+      'taco shells': { text: 'Taco shells', aisle: null, count: 1, last: d(1), store: null },
+      'cottage cheese': { text: 'Cottage cheese', aisle: null, count: 2, last: d(9), store: 'Aldi' },
+      bread: { text: 'Bread', aisle: null, count: 9, last: t, store: 'Aldi' },
+    }
+    expect(groceryAgain(h, new Set(['bread']), null, '').map(g => g.text)).toEqual(['Taco shells', 'Coffee', 'Cottage cheese'])
+    expect(groceryAgain(h, new Set(), null, 'co').map(g => g.text)).toEqual(['Coffee', 'Cottage cheese', 'Taco shells'])
+    expect(groceryAgain(h, new Set(), 'aldi', '').map(g => g.text)).toEqual(['Bread', 'Cottage cheese'])
+    expect(groceryAgain(h, new Set(), null, 'zz')).toEqual([])
+  })
+})

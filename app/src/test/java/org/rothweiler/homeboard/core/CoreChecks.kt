@@ -21,7 +21,7 @@ object CoreChecks {
 
     fun runAll(): Int {
         count = 0
-        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport(); medRange(); repeats(); photos(); eventColors()
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport(); medRange(); repeats(); photos(); eventColors(); groceryAgainCheck()
         return count
     }
 
@@ -254,6 +254,20 @@ END:VCALENDAR
             "RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261218T055959Z" in ics && ics.indexOf("BEGIN:VTIMEZONE") < ics.indexOf("BEGIN:VEVENT"), "repeating event: $ics")
         dav.createEvent(cal, "Dentist", tue.atTime(t), tue.atTime(18, 0), false, null, null, z)
         check("DTSTART:20261110T233000Z" in (fake.lastPut ?: "") && "RRULE" !in (fake.lastPut ?: ""), "one-off event unchanged")
+    }
+
+    fun groceryAgainCheck() {
+        val t = LocalDateTime.of(2026, 11, 25, 12, 0)
+        val h = mapOf(
+            "coffee" to GroceryUse("Coffee", null, 3, t.minusDays(5), "Costco"),
+            "taco shells" to GroceryUse("Taco shells", null, 1, t.minusDays(1), null),
+            "cottage cheese" to GroceryUse("Cottage cheese", null, 2, t.minusDays(9), "Aldi"),
+            "bread" to GroceryUse("Bread", null, 9, t, "Aldi"),
+        )
+        eq(groceryAgain(h, setOf("bread"), null, "").map { it.text }, listOf("Taco shells", "Coffee", "Cottage cheese"), "newest first, not on the list")
+        eq(groceryAgain(h, emptySet(), null, "co").map { it.text }, listOf("Coffee", "Cottage cheese", "Taco shells"), "starts-with first, then contains")
+        eq(groceryAgain(h, emptySet(), "aldi", "").map { it.text }, listOf("Bread", "Cottage cheese"), "one store")
+        eq(groceryAgain(h, emptySet(), null, "zz"), emptyList<GroceryUse>(), "no matches")
     }
 
     fun eventColors() {
