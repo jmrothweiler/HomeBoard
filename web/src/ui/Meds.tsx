@@ -44,7 +44,7 @@ export function MedsScreen() {
       <div class="page-head">
         <h1>Medications</h1>
         <Btn color={C.meds} onClick={() => setExporting(true)}>Export…</Btn>
-        <Btn color={C.meds} onClick={() => setGive({ med: null, dose: null })}>+ Give from the Medicine Cabinet</Btn>
+        <Btn color={C.meds} onClick={() => setGive({ med: null, dose: null })}>+ Give an as-needed dose</Btn>
         <Btn kind="pri" color={C.meds} onClick={() => setAdding(true)}>+ Add medication</Btn>
       </div>
       <div class="grid2">

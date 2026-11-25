@@ -120,7 +120,7 @@ fun MedsScreen(vm: HomeViewModel, wide: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         val buttons: @Composable () -> Unit = {
             PlainButton("Export…", color = HB.meds) { exporting = true }
-            PlainButton("+ Give from the Medicine Cabinet", color = HB.meds) { giving = null to true }
+            PlainButton("+ Give an as-needed dose", color = HB.meds) { giving = null to true }
             PrimaryButton("+ Add medication") { adding = true }
         }
         // On a phone the buttons go on their own row(s) under the title.
