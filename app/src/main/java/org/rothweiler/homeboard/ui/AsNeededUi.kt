@@ -118,8 +118,8 @@ fun PrnCard(vm: HomeViewModel, onGive: (PrnMed?) -> Unit, onEditMed: (PrnMed?) -
     val now = vm.now
     val h = vm.house
     val meds = h.prnMeds.filter { it.active }.sortedBy { it.name.lowercase() }
-    Section("As needed", tint = HB.meds, action = { TextButton(onClick = { onGive(null) }) { Text("+ Give a dose", color = HB.meds) } }) {
-        if (meds.isEmpty()) Empty("No as-needed medicines yet. Add the ones you keep at home, like a fever reducer, so giving a dose is two taps.")
+    Section("Medicine Cabinet", tint = HB.meds, action = { TextButton(onClick = { onGive(null) }) { Text("+ Give a dose", color = HB.meds) } }) {
+        if (meds.isEmpty()) Empty("The medicine cabinet is empty. Add the ones you keep at home, like a fever reducer, so giving a dose is two taps.")
         meds.forEachIndexed { i, m ->
             if (i > 0) Divider()
             ListRow {
@@ -140,7 +140,7 @@ fun PrnCard(vm: HomeViewModel, onGive: (PrnMed?) -> Unit, onEditMed: (PrnMed?) -
                 PlainButton("+ Give", color = HB.meds) { onGive(m) }
             }
         }
-        TextButton(onClick = { onEditMed(null) }) { Text("+ Add an as-needed medicine", color = HB.meds) }
+        TextButton(onClick = { onEditMed(null) }) { Text("+ Add a medicine", color = HB.meds) }
     }
 }
 
@@ -170,13 +170,13 @@ fun PrnLogCard(vm: HomeViewModel, onEdit: (PrnDose) -> Unit) {
     var who by remember { mutableStateOf<String?>(null) }
     val cut = vm.now.minusDays(7)
     val list = vm.house.prnLog.filter { it.at.isAfter(cut) && (who == null || it.memberId == who) }
-    Section("As-needed doses · last 7 days", tint = HB.calendar) {
+    Section("Medicine Cabinet doses · last 7 days", tint = HB.calendar) {
         if (vm.house.members.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(bottom = 6.dp)) {
             ChipButton("Everyone", on = who == null, color = HB.calendar) { who = null }
             vm.house.members.forEach { m -> ChipButton(m.name, on = who == m.id, color = hexColor(m.color)) { who = m.id } }
         }
-        if (list.isEmpty()) Empty("No as-needed doses in the last 7 days.")
+        if (list.isEmpty()) Empty("No doses from the medicine cabinet in the last 7 days.")
         list.forEachIndexed { i, d -> if (i > 0) Divider(); PrnDoseRow(vm, d, compact = false) { onEdit(d) } }
     }
 }
@@ -314,7 +314,7 @@ fun PrnMedDialog(vm: HomeViewModel, med: PrnMed?, onClose: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (med == null) "Add an as-needed medicine" else "As-needed medicine") },
+        title = { Text(if (med == null) "Add to the Medicine Cabinet" else "Medicine Cabinet") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Medicine, e.g. Children's Tylenol") }, singleLine = true, modifier = Modifier.fillMaxWidth())

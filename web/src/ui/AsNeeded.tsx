@@ -60,8 +60,8 @@ export function PrnCard({ onGive, onEditMed }: { onGive: (m: PrnMed | null) => v
   const meds = s.house.prnMeds.filter(m => m.active).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
   const order = (id: string) => { const i = s.house.members.findIndex(m => m.id === id); return i < 0 ? 99 : i }
   return (
-    <Section title="As needed" color={C.meds} action={<Link color={C.meds} onClick={() => onGive(null)}>+ Give a dose</Link>}>
-      {!meds.length && <Empty>No as-needed medicines yet. Add the ones you keep at home, like a fever reducer, so giving a dose is two taps.</Empty>}
+    <Section title="Medicine Cabinet" color={C.meds} action={<Link color={C.meds} onClick={() => onGive(null)}>+ Give a dose</Link>}>
+      {!meds.length && <Empty>The medicine cabinet is empty. Add the ones you keep at home, like a fever reducer, so giving a dose is two taps.</Empty>}
       {meds.map(m => {
         const lim = limitsText(m)
         // One line per person; someone in more than one dose shows them all ("5 mL or 7.5 mL").
@@ -84,7 +84,7 @@ export function PrnCard({ onGive, onEditMed }: { onGive: (m: PrnMed | null) => v
           </div>
         )
       })}
-      <div style={{ paddingTop: '.5rem' }}><Link color={C.meds} onClick={() => onEditMed(null)}>+ Add an as-needed medicine</Link></div>
+      <div style={{ paddingTop: '.5rem' }}><Link color={C.meds} onClick={() => onEditMed(null)}>+ Add a medicine</Link></div>
     </Section>
   )
 }
@@ -113,14 +113,14 @@ export function PrnLogCard({ onEdit }: { onEdit: (d: PrnDose) => void }) {
   const cut = new Date(s.now.getTime() - 7 * 86400000)
   const list = s.house.prnLog.filter(d => d.at > cut && (who == null || d.memberId === who))
   return (
-    <Section title="As-needed doses · last 7 days" color={C.calendar}>
+    <Section title="Medicine Cabinet doses · last 7 days" color={C.calendar}>
       {s.house.members.length > 1 && (
         <div class="chips" style={{ padding: '.2rem 0 .5rem' }}>
           <Chip color={C.calendar} on={who == null} onClick={() => setWho(null)}>Everyone</Chip>
           {s.house.members.map(m => <Chip key={m.id} color={m.color} on={who === m.id} onClick={() => setWho(m.id)}>{who !== m.id && <Dot color={m.color} />}{m.name}</Chip>)}
         </div>
       )}
-      {!list.length && <Empty>No as-needed doses in the last 7 days.</Empty>}
+      {!list.length && <Empty>No doses from the medicine cabinet in the last 7 days.</Empty>}
       {list.map(d => <PrnDoseRow key={d.id} d={d} onClick={() => onEdit(d)} />)}
     </Section>
   )
@@ -251,7 +251,7 @@ export function PrnMedDialog({ med, onClose }: { med: PrnMed | null; onClose: ()
     onClose()
   }
   return (
-    <Dialog title={med ? 'As-needed medicine' : 'Add an as-needed medicine'} onClose={onClose} color={C.meds} footer={<>
+    <Dialog title={med ? 'Medicine Cabinet' : 'Add to the Medicine Cabinet'} onClose={onClose} color={C.meds} footer={<>
       {med && <Btn kind="danger" class="left" onClick={() => setConfirm(true)}>Remove</Btn>}
       <Btn onClick={onClose}>Cancel</Btn><Btn kind="pri" color={C.meds} disabled={!ok} onClick={save}>Save</Btn>
     </>}>

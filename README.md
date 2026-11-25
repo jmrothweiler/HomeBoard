@@ -39,7 +39,7 @@ Nothing is stored only on a device, so a phone can be lost or replaced without l
 2. **To-Do** tab → create a list (e.g. "HomeBoard To-Do"). **Shopping** tab → create "Shopping", then tap **+ Store** to add the shops you use.
 3. **Settings → Household** → add each person and pick a color.
 4. **Meds** tab → add medications with their times and days, either ongoing or for a date range (e.g. a 10-day
-   antibiotic; reminders stop after the last day and it moves to **Finished**). Under **As needed**, add the medicines you give
+   antibiotic; reminders stop after the last day and it moves to **Finished**). Under **Medicine Cabinet**, add the medicines you give
    only when someone needs them (a fever reducer, allergy medicine). Each medicine can have several doses, each
    with its amount and the people who get it (e.g. 5 mL for Leo, 7.5 mL for Ava; a person can be in more than one), plus the wait between doses
    and the most doses in 24 hours from the label if you like.
