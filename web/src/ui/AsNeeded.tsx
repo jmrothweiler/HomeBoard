@@ -39,7 +39,7 @@ export function PrnDoseRow({ d, onClick, showBy = true, compact = false }: { d: 
   const when = compact ? <>{day && <small style={{ display: 'block', fontWeight: 600, color: 'var(--muted)', fontSize: '.78rem' }}>{day}</small>}{clock(d.at)}</>
     : whenText(d.at, s.now).replace(/^yesterday/, 'Yesterday').replace(/^(\d)/, 'Today $1')
   return (
-    <div class="row click" style={{ minHeight: '2.9rem' }} onClick={onClick}>
+    <div class="row click prn-row" style={{ minHeight: '2.9rem' }} onClick={onClick}>
       <span style={{ width: compact ? '5.3rem' : '8.5rem', flex: 'none', fontWeight: compact ? 700 : 400, color: compact ? undefined : 'var(--muted)' }}>{when}</span>
       <div class="grow">
         <div class="t" style={compact ? undefined : { fontSize: '1.02rem' }}>{d.name}{d.amount && <span style={{ color: 'var(--muted)', fontSize: '.92rem' }}> · {d.amount}</span>}</div>

@@ -474,3 +474,10 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
   background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
 .cal-color span { width: 1.8rem; height: 1.8rem; border-radius: 50%; display: block; }
 .cal-color.on { border: 3px solid var(--text); padding-left: calc(.3rem - 2px); }
+
+/* As-needed dose rows on a phone: the "NEXT OK …" tag goes on its own line instead of squeezing the name */
+@media (max-width: 640px) {
+  .prn-row { flex-wrap: wrap; }
+  .prn-row > .grow { min-width: 0; flex: 1 1 50%; }
+  .prn-row > .pill { margin-left: auto; }
+}

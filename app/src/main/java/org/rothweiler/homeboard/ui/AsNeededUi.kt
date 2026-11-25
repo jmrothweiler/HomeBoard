@@ -75,6 +75,10 @@ fun PrnDoseRow(vm: HomeViewModel, d: PrnDose, compact: Boolean, onClick: () -> U
     val now = vm.now
     val m = medOf(vm.house, d)
     val status = m?.let { AsNeeded.status(it, d.memberId, vm.house.prnLog, now) }
+    val showPill = status != null && status.last?.id == d.id && status.limited
+    // On a phone the "NEXT OK …" tag goes under the dose, so it doesn't squeeze the medicine's name.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val narrow = maxWidth < 520.dp
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClick = onClick).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         // Compact (Today): just the time, with the day above it for a dose from before today.
@@ -86,18 +90,24 @@ fun PrnDoseRow(vm: HomeViewModel, d: PrnDose, compact: Boolean, onClick: () -> U
         Text(if (compact) (dayWord?.let { "$it\n" } ?: "") + fmtTime(d.at.toLocalTime()) else prnWhen(d.at, now).replaceFirstChar { it.uppercase() }.let { if (it.first().isDigit()) "Today $it" else it },
             fontWeight = if (compact) FontWeight.Bold else FontWeight.Normal, color = if (compact) HB.text else HB.muted, fontSize = 16.sp,
             modifier = Modifier.width(if (compact) 84.dp else 110.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(d.name, fontSize = 18.sp)
-                d.amount?.let { Text(" · $it", color = HB.muted, fontSize = 15.sp) }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // Name and amount as one piece of text, so a long name wraps instead of squeezing the amount.
+            Text(androidx.compose.ui.text.buildAnnotatedString {
+                append(d.name)
+                d.amount?.let {
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = HB.muted, fontSize = 15.sp)) { append(" · $it") }
+                }
+            }, fontSize = 18.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 MemberTag(vm.house.member(d.memberId))
                 d.note?.let { Text("· $it", color = HB.muted, fontSize = 15.sp) }
-                if (!compact) d.by?.let { Text("· by $it", color = HB.faint, fontSize = 15.sp) }
+                if (!compact) d.by?.let { Text("· by $it", color = HB.faint, fontSize = 15.sp, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
             }
+            if (showPill && narrow) androidx.compose.foundation.layout.Box(Modifier.padding(top = 4.dp)) { PrnPill(status!!, now) }
         }
-        if (status != null && status.last?.id == d.id) PrnPill(status, now)
+        if (showPill && !narrow) PrnPill(status!!, now)
+    }
     }
 }
 
