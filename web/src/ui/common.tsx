@@ -160,6 +160,8 @@ export function ColorPicker({ value, onChange, options = SWATCHES, round = true,
     <div class="swatches">
       {options.map(c => <button key={c} class={c.toLowerCase() === value.toLowerCase() ? 'swatch on' : 'swatch'} style={{ background: c, borderRadius: r }} onClick={() => onChange(c)} aria-label={c} />)}
       <label class={custom ? 'swatch custom on' : 'swatch custom'} style={{ borderRadius: r, ...(custom ? { background: value } : {}) }} title="Custom color">
+        {/* Same as the Android app: a rainbow with "+", or the chosen custom color with "✎". */}
+        <span class="mark" aria-hidden="true">{custom ? '✎' : '+'}</span>
         <input type="color" value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#888888'} {...(commit ? { onChange: (e: Event) => onChange((e.currentTarget as HTMLInputElement).value) } : { onInput: (e: Event) => onChange((e.currentTarget as HTMLInputElement).value) })} aria-label="Custom color" />
       </label>
     </div>
