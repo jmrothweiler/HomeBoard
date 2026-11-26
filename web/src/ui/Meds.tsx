@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { deleteMed, dosesToday, logDose, saveMed, useApp } from '../app'
 import { addDays, clock, shortDate, today, ymd, type LocalDate } from '../core/dates'
-import { dosesForDay, medCourse, medFinished, medRangeTag, memberById, newId, type Med } from '../core/house'
+import { medCourse, medFinished, medRangeTag, memberById, newId, type Med } from '../core/house'
 import { Btn, C, Chip, Dialog, DoseRow, Empty, MemberTag, Section, Switch, slot } from './common'
 import type { PrnDose, PrnMed } from '../core/asNeeded'
 import { GiveDoseDialog, PrnCard, PrnLogCard, PrnMedDialog } from './AsNeeded'
@@ -38,7 +38,6 @@ export function MedsScreen() {
       </div>
     )
   }
-  const history = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(t, -i)).map(d => [d, dosesForDay(s.house, d, s.now)] as const).filter(([, l]) => l.length)
   return (
     <>
       <div class="page-head">
@@ -64,22 +63,6 @@ export function MedsScreen() {
             ))}
           </Section>
           <PrnCard onGive={m => setGive({ med: m, dose: null })} onEditMed={m => setPrnMed(m ?? 'new')} />
-          <Section title="Scheduled · last 7 days" color={C.calendar}>
-            {!history.length && <Empty>No history yet.</Empty>}
-            {history.map(([day, list]) => {
-              const counted = list.filter(x => x.status !== 'upcoming')
-              const notTaken = list.filter(x => x.status === 'missed' || x.status === 'skipped')
-              return (
-                <div key={day} class="row" style={{ minHeight: '2.8rem' }}>
-                  <span style={{ width: '7.5rem', flex: 'none' }}>{day === today() ? 'Today' : shortDate(day)}</span>
-                  <span style={{ width: '4rem', color: 'var(--muted)', flex: 'none' }}>{list.filter(x => x.status === 'taken').length} of {counted.length}</span>
-                  <span class="grow" style={{ color: notTaken.length ? 'var(--bad)' : 'var(--faint)' }}>
-                    {notTaken.length ? notTaken.map(x => `${x.med.name} ${slot(x.slot)}${x.status === 'skipped' ? ' (skipped)' : ''}`).join(', ') : '—'}
-                  </span>
-                </div>
-              )
-            })}
-          </Section>
         </div>
         <div class="col">
         <PrnLogCard onEdit={d => setGive({ med: null, dose: d })} />

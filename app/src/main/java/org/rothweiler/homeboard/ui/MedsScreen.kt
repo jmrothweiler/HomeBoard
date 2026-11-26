@@ -65,24 +65,6 @@ fun MedsScreen(vm: HomeViewModel, wide: Boolean) {
             doses.forEachIndexed { i, d -> if (i > 0) Divider(); DoseRow(vm, d) }
         }
     }
-    val history: @Composable () -> Unit = {
-        Section("Scheduled · last 7 days", tint = HB.calendar) {
-            val rows = (0L..6L).map { now.toLocalDate().minusDays(it) }.map { day -> day to Doses.forDay(vm.house, day, now) }.filter { it.second.isNotEmpty() }
-            if (rows.isEmpty()) Empty("No history yet.")
-            rows.forEachIndexed { i, (day, list) ->
-                if (i > 0) Divider()
-                val counted = list.filter { it.status != DoseStatus.UPCOMING }
-                val notTaken = list.filter { it.status == DoseStatus.MISSED || it.status == DoseStatus.SKIPPED }
-                Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(if (day == now.toLocalDate()) "Today" else fmtDate(day, "EEE, MMM d"), modifier = Modifier.width(110.dp))
-                    Text("${list.count { it.status == DoseStatus.TAKEN }} of ${counted.size}", color = HB.muted, modifier = Modifier.width(60.dp))
-                    Text(if (notTaken.isEmpty()) "—" else notTaken.joinToString(", ") {
-                        "${it.med.name} ${fmtSlot(it.slot)}" + if (it.status == DoseStatus.SKIPPED) " (skipped)" else ""
-                    }, color = if (notTaken.isEmpty()) HB.faint else HB.bad, modifier = Modifier.weight(1f))
-                }
-            }
-        }
-    }
     val schedule: @Composable () -> Unit = {
         Section("Schedule", tint = HB.meds) {
             if (vm.house.meds.isEmpty()) Empty("No medications yet. Add one to get reminders.")
@@ -132,10 +114,10 @@ fun MedsScreen(vm: HomeViewModel, wide: Boolean) {
         val prn: @Composable () -> Unit = { PrnCard(vm, onGive = { giving = it to true }, onEditMed = { editPrn = it to true }) }
         val prnLog: @Composable () -> Unit = { PrnLogCard(vm) { editDose = it } }
         if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1.2f), verticalArrangement = Arrangement.spacedBy(16.dp)) { todayCard(); prn(); history() }
+            Column(Modifier.weight(1.2f), verticalArrangement = Arrangement.spacedBy(16.dp)) { todayCard(); prn() }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { prnLog(); schedule() }
         } else {
-            todayCard(); prn(); prnLog(); schedule(); history()
+            todayCard(); prn(); prnLog(); schedule()
         }
     }
     if (exporting) MedExportDialog(vm) { exporting = false }
