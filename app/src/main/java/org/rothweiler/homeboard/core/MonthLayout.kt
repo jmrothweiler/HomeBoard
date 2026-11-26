@@ -25,7 +25,7 @@ object MonthLayout {
         return if (e.end > e.start && e.end.toLocalTime() == LocalTime.MIDNIGHT) maxOf(d.minusDays(1), firstDay(e)) else maxOf(d, firstDay(e))
     }
 
-    fun week(events: List<CalEvent>, weekStart: LocalDate): WeekLayout {
+    fun week(events: List<CalEvent>, weekStart: LocalDate, maxLanes: Int = MAX_LANES): WeekLayout {
         val weekEnd = weekStart.plusDays(6)
         val inWeek = events.filter { lastDay(it) >= weekStart && firstDay(it) <= weekEnd }
         fun col(d: LocalDate) = ChronoUnit.DAYS.between(weekStart, d).toInt().coerceIn(0, 6)
@@ -38,7 +38,7 @@ object MonthLayout {
             val c0 = col(firstDay(e)); val c1 = col(lastDay(e))
             var lane = laneEnds.indexOfFirst { it < c0 }
             if (lane == -1) { lane = laneEnds.size; laneEnds += c1 } else laneEnds[lane] = c1
-            if (lane < MAX_LANES) spans += SpanBar(e, c0, c1 - c0 + 1, lane, firstDay(e) < weekStart, lastDay(e) > weekEnd)
+            if (lane < maxLanes) spans += SpanBar(e, c0, c1 - c0 + 1, lane, firstDay(e) < weekStart, lastDay(e) > weekEnd)
             else for (c in c0..c1) hidden[c]++
         }
         val singles = (0..6).map { c ->

@@ -21,7 +21,7 @@ export function lastDay(e: CalEvent): LocalDate {
 
 const between = (a: LocalDate, b: LocalDate) => Math.round((Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10)) - Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10))) / 86400000)
 
-export function weekLayout(events: CalEvent[], weekStart: LocalDate): WeekLayout {
+export function weekLayout(events: CalEvent[], weekStart: LocalDate, maxLanes = MAX_LANES): WeekLayout {
   const weekEnd = addDays(weekStart, 6)
   const inWeek = events.filter(e => lastDay(e) >= weekStart && firstDay(e) <= weekEnd)
   const col = (d: LocalDate) => Math.min(6, Math.max(0, between(weekStart, d)))
@@ -36,7 +36,7 @@ export function weekLayout(events: CalEvent[], weekStart: LocalDate): WeekLayout
     const c0 = col(firstDay(e)), c1 = col(lastDay(e))
     let lane = laneEnds.findIndex(end => end < c0)
     if (lane === -1) { lane = laneEnds.length; laneEnds.push(c1) } else laneEnds[lane] = c1
-    if (lane < MAX_LANES) spans.push({ event: e, col: c0, cols: c1 - c0 + 1, lane, fromBefore: firstDay(e) < weekStart, toAfter: lastDay(e) > weekEnd })
+    if (lane < maxLanes) spans.push({ event: e, col: c0, cols: c1 - c0 + 1, lane, fromBefore: firstDay(e) < weekStart, toAfter: lastDay(e) > weekEnd })
     else for (let c = c0; c <= c1; c++) hidden[c]++
   }
   const singles = Array.from({ length: 7 }, (_, c) => {

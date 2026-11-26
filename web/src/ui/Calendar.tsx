@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import {
   addEvent, calendarFor, chooseWeekView, deleteEvent, eventColor, setEventColor, monthGridStart, showMonth, showWeek, useApp, writableEventCalendars, mealsCal,
 } from '../app'
@@ -157,51 +157,108 @@ function DayPanel({ day, events, onOpen, onAdd }: { day: LocalDate; events: CalE
   )
 }
 
-const HOUR_REM = 3
+/** True on a phone-sized screen; follows the window as it's resized or turned. */
+function usePhone() {
+  const q = typeof matchMedia === 'function' ? matchMedia('(max-width: 640px)') : null
+  const [phone, setPhone] = useState(!!q?.matches)
+  useEffect(() => {
+    if (!q) return
+    const f = () => setPhone(q.matches)
+    q.addEventListener('change', f)
+    return () => q.removeEventListener('change', f)
+  }, [])
+  return phone
+}
 
-function WeekGrid({ ws, events, onOpen, onAdd }: { ws: LocalDate; events: CalEvent[]; onOpen: (e: CalEvent) => void; onAdd: (d: LocalDate) => void }) {
+/** The week: a day-by-day list on a phone, a time grid on bigger screens. Same as the Android app. */
+function WeekGrid(p: { ws: LocalDate; events: CalEvent[]; onOpen: (e: CalEvent) => void; onAdd: (d: LocalDate) => void }) {
+  return usePhone() ? <WeekAgenda {...p} /> : <WeekTimeGrid {...p} />
+}
+
+function WeekAgenda({ ws, events, onOpen, onAdd }: { ws: LocalDate; events: CalEvent[]; onOpen: (e: CalEvent) => void; onAdd: (d: LocalDate) => void }) {
+  const t = today()
+  return (
+    <Section title="This week" color={C.calendar}>
+      {Array.from({ length: 7 }, (_, i) => addDays(ws, i)).map(d => {
+        const evs = events.filter(e => overlaps(e, d))
+        return (
+          <div key={d} class="wk-day">
+            <div class="wk-dayhead">
+              <span style={{ color: d === t ? 'var(--accent)' : C.calendar }}>{`${dayName(d)}, ${monthShort(d)} ${dayOfMonth(d)}`.toUpperCase()}</span>
+              <button class="wk-add" aria-label={`Add an event on ${shortDate(d)}`} onClick={() => onAdd(d)}>+</button>
+            </div>
+            {!evs.length && <div class="wk-none">Nothing scheduled</div>}
+            {evs.map(e => <EventRow key={e.uid} e={e} day={d} onClick={() => onOpen(e)} />)}
+          </div>
+        )
+      })}
+    </Section>
+  )
+}
+
+/** Height of an hour in the week grid, in pixels (same as the Android app's). */
+const HOUR_PX = 44
+
+/** Seven columns on a time grid (7 AM – 9 PM, stretched if something falls outside), all-day events in a strip on top. */
+function WeekTimeGrid({ ws, events, onOpen, onAdd }: { ws: LocalDate; events: CalEvent[]; onOpen: (e: CalEvent) => void; onAdd: (d: LocalDate) => void }) {
   const s = useApp()
   const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i))
   const t = today()
-  const body = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    // Start the view around 7 AM.
-    const px = parseFloat(getComputedStyle(document.documentElement).fontSize) * HOUR_REM
-    if (body.current) body.current.scrollTop = px * 7
-  }, [ws])
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+  const timed = events.filter(e => !e.allDay)
+  const weekEnd = atStart(addDays(ws, 7)).getTime()
+  const firstHour = Math.min(7, ...timed.filter(e => ymd(e.start) >= ws).map(e => e.start.getHours()))
+  const lastHour = Math.min(24, Math.max(21, ...timed.filter(e => e.end.getTime() <= weekEnd).map(e => e.end.getHours() + (e.end.getMinutes() > 0 ? 1 : 0))))
+  const hours = lastHour - firstHour
+  // All-day strip: a multi-day event is one bar across its days, in the same columns as the grid below.
+  const ad = weekLayout(events.filter(e => e.allDay), ws, 4)
+  const now = new Date()
   return (
-    <div class="week">
-      <div />
-      {days.map(d => (
-        <div key={d} class={d === t ? 'wh today' : 'wh'} onClick={() => onAdd(d)} title="Add an event">
-          <span>{dayShort(d).toUpperCase()}</span><b>{dayOfMonth(d)}</b>
+    <div class="wk">
+      <div class="wk-row">
+        <div />
+        {days.map(d => (
+          <div key={d} class="wk-head" onClick={() => onAdd(d)} title="Add an event">
+            <span>{dayShort(d).toUpperCase()}</span><b class={d === t ? 'today' : ''}>{dayOfMonth(d)}</b>
+          </div>
+        ))}
+      </div>
+      <div class="wk-row wk-alldayrow">
+        <div class="wk-gutter wk-adlabel">all-day</div>
+        <div class="wk-allday" style={{ gridColumn: '2 / span 7' }}>
+          {ad.spans.map(b => (
+            <div key={b.event.uid + b.event.start.getTime()} class={`wk-chip${b.fromBefore ? ' from' : ''}${b.toAfter ? ' to' : ''}`} onClick={() => onOpen(b.event)}
+              style={{ gridColumn: `${b.col + 1} / span ${b.cols}`, gridRow: b.lane + 1, background: evColor(b.event) }}>{b.event.title}</div>
+          ))}
+          {ad.singles.flatMap((list, c) => list.map((e, i) => (
+            <div key={e.uid + c} class="wk-chip" onClick={() => onOpen(e)}
+              style={{ gridColumn: `${c + 1}`, gridRow: ad.lanes + i + 1, background: evColor(e) }}>{e.title}</div>
+          )))}
         </div>
-      ))}
-      <div class="gutter" style={{ fontSize: '.7rem', paddingTop: '.4rem' }}>all-day</div>
-      {days.map(d => (
-        <div key={d} class="allday">
-          {events.filter(e => e.allDay && overlaps(e, d)).map(e =>
-            <div key={e.uid} class="ev" style={{ background: evColor(e), color: '#fff', cursor: 'pointer' }} onClick={() => onOpen(e)}>{e.title}</div>)}
+      </div>
+      <div class="wk-row wk-body" style={{ height: hours * HOUR_PX + 'px' }}>
+        <div class="wk-gutter">
+          {Array.from({ length: hours }, (_, i) => <div key={i} class="wk-hourlabel" style={{ top: i * HOUR_PX - 8 + 'px' }}>{clock(new Date(2000, 0, 1, firstHour + i)).replace(':00', '')}</div>)}
         </div>
-      ))}
-      <div class="body" ref={body}>
-        <div>{Array.from({ length: 24 }, (_, h) => <div key={h} class="gutter" style={{ height: HOUR_REM + 'rem' }}>{h === 0 ? '' : clock(new Date(2000, 0, 1, h)).replace(':00', '')}</div>)}</div>
         {days.map(d => {
-          const dayStart = atStart(d).getTime()
-          const evs = events.filter(e => !e.allDay && overlaps(e, d))
-          const placed = layout(evs, dayStart)
+          const dayStart = atStart(d).getTime() + firstHour * 3600000
+          const placed = layout(timed.filter(e => overlaps(e, d)), dayStart)
           return (
-            <div key={d} class="daycol">
-              {Array.from({ length: 24 }, (_, h) => <div key={h} class="hour" onClick={() => onAdd(d)} />)}
-              {placed.map(({ e, top, height, col, cols }) => (
-                <div key={e.uid} class="blk" onClick={() => onOpen(e)} title={e.title}
-                  style={{ '--evc': evColor(e), top: top * HOUR_REM * rem / 60 + 'px', height: Math.max(22, height * HOUR_REM * rem / 60 - 2) + 'px',
-                    left: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)`, right: 'auto' }}>
-                  <b class="ellipsis">{e.title}</b>{clock(e.start)}
-                </div>
-              ))}
-              {d === t && <div class="nowline" style={{ top: ((s.now.getHours() * 60 + s.now.getMinutes()) * HOUR_REM * rem / 60) + 'px' }} />}
+            <div key={d} class={d === t ? 'wk-col today' : 'wk-col'} onClick={() => onAdd(d)}>
+              {Array.from({ length: hours }, (_, h) => <div key={h} class="wk-line" style={{ top: h * HOUR_PX + 'px' }} />)}
+              {placed.filter(x => x.top < hours * 60).map(({ e, top, height, col, cols }) => {
+                const h = Math.max(22, Math.min(height, hours * 60 - top) * HOUR_PX / 60 - 2)
+                return (
+                  <div key={e.uid} class="wk-blk" onClick={ev => { ev.stopPropagation(); onOpen(e) }} title={e.title}
+                    style={{ background: evColor(e), opacity: e.end < now ? 0.55 : 1, top: top * HOUR_PX / 60 + 'px', height: h + 'px',
+                      left: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)` }}>
+                    <b style={{ WebkitLineClamp: h < 38 ? 1 : 2 }}>{e.title}</b>{h > 34 && <span>{clock(e.start)}</span>}
+                  </div>
+                )
+              })}
+              {d === t && s.now.getHours() >= firstHour && s.now.getHours() < lastHour && <>
+                <div class="wk-now" style={{ top: ((s.now.getHours() - firstHour) * 60 + s.now.getMinutes()) * HOUR_PX / 60 - 1 + 'px' }} />
+                <div class="wk-nowdot" style={{ top: ((s.now.getHours() - firstHour) * 60 + s.now.getMinutes()) * HOUR_PX / 60 - 5 + 'px' }} />
+              </>}
             </div>
           )
         })}
@@ -214,7 +271,7 @@ function WeekGrid({ ws, events, onOpen, onAdd }: { ws: LocalDate; events: CalEve
 function layout(evs: CalEvent[], dayStart: number) {
   const items = evs.map(e => {
     const top = Math.max(0, (e.start.getTime() - dayStart) / 60000)
-    const bottom = Math.min(24 * 60, (e.end.getTime() - dayStart) / 60000)
+    const bottom = Math.min(24 * 60, (e.end.getTime() - dayStart) / 60000)   // minutes from the grid's first hour
     return { e, top, height: Math.max(20, bottom - top), col: 0, cols: 1 }
   }).sort((a, b) => a.top - b.top)
   let group: typeof items = []

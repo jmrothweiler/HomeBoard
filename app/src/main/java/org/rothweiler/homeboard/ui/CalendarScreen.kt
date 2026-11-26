@@ -174,18 +174,25 @@ private fun WeekGrid(vm: HomeViewModel, ws: LocalDate, openEvent: (CalEvent) -> 
                 }
             }
         }
-        // All-day strip
-        val allDay = evs.filter { it.allDay }
+        // All-day strip: a multi-day event is one bar across its days; the columns line up with the time grid below.
+        val allDay = org.rothweiler.homeboard.core.MonthLayout.week(evs.filter { it.allDay }, ws, maxLanes = 4)
+        val stripRows = allDay.lanes + (allDay.singles.maxOfOrNull { it.size } ?: 0)
         Row(Modifier.padding(vertical = 6.dp)) {
             Text("all-day", color = HB.muted, fontSize = 12.sp, modifier = Modifier.width(52.dp).padding(top = 6.dp))
-            days.forEach { d ->
-                Column(Modifier.weight(1f).padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    allDay.filter { it.overlaps(d) }.forEach { e ->
-                        Text(e.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(hexColor(vm.eventColor(e), HB.calendar))
-                                .clickable { openEvent(e) }.padding(horizontal = 7.dp, vertical = 4.dp))
-                    }
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height((maxOf(1, stripRows) * 29).dp)) {
+                val colW = maxWidth / 7
+                @Composable fun chip(e: CalEvent, col: Int, cols: Int, row: Int, fromBefore: Boolean, toAfter: Boolean) {
+                    val shape = RoundedCornerShape(topStart = if (fromBefore) 0.dp else 7.dp, bottomStart = if (fromBefore) 0.dp else 7.dp,
+                        topEnd = if (toAfter) 0.dp else 7.dp, bottomEnd = if (toAfter) 0.dp else 7.dp)
+                    val sp = if (fromBefore) 0.dp else 2.dp
+                    val ep = if (toAfter) 0.dp else 2.dp
+                    Text(e.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.offset(x = colW * col + sp, y = (row * 29).dp).width(colW * cols - sp - ep).height(26.dp)
+                            .clip(shape).background(hexColor(vm.eventColor(e), HB.calendar))
+                            .clickable { openEvent(e) }.padding(horizontal = 7.dp, vertical = 4.dp))
                 }
+                allDay.spans.forEach { b -> chip(b.event, b.col, b.cols, b.lane, b.fromBefore, b.toAfter) }
+                allDay.singles.forEachIndexed { c, list -> list.forEachIndexed { i, e -> chip(e, c, 1, allDay.lanes + i, false, false) } }
             }
         }
         Divider()
@@ -227,7 +234,7 @@ private fun WeekGrid(vm: HomeViewModel, ws: LocalDate, openEvent: (CalEvent) -> 
                                 .clip(RoundedCornerShape(8.dp)).background(if (past) c.copy(alpha = 0.55f) else c)
                                 .clickable { openEvent(e) }.padding(horizontal = 6.dp, vertical = 3.dp)
                         ) {
-                            Text(e.title, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
+                            Text(e.title, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = if (height < 38f) 1 else 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
                             if (height > 34) Text(fmtTime(e.start.toLocalTime()), color = Color.White.copy(alpha = 0.9f), fontSize = 11.5.sp, maxLines = 1)
                         }
                     }

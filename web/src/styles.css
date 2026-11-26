@@ -272,19 +272,36 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 }
 .more { font-size: .75rem; color: var(--muted); padding-left: .3rem; }
 
-.week { display: grid; grid-template-columns: 4rem repeat(7, 1fr); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--panel); }
-.week .wh { padding: .5rem; text-align: center; border-left: 1px solid var(--line); background: var(--panel2); cursor: pointer; }
-.week .wh b { display: block; font-size: 1.35rem; }
-.week .wh span { font-size: .78rem; font-weight: 800; letter-spacing: 1px; color: var(--muted); }
-.week .wh.today b { color: var(--calendar); }
-.week .allday { border-left: 1px solid var(--line); border-top: 1px solid var(--line); padding: 3px; min-height: 1.8rem; }
-.week .gutter { border-top: 1px solid var(--line); font-size: .72rem; color: var(--faint); text-align: right; padding: 2px .4rem 0; }
-.week .body { grid-column: 1 / -1; display: grid; grid-template-columns: 4rem repeat(7, 1fr); height: max(24rem, calc(100vh - 15rem)); overflow-y: auto; position: relative; }
-.week .daycol { position: relative; border-left: 1px solid var(--line); }
-.week .hour { height: 3rem; border-top: 1px solid var(--line); }
-.week .blk { position: absolute; left: 3px; right: 3px; border-radius: 8px; padding: 3px 6px; font-size: .78rem; overflow: hidden; cursor: pointer; border-left: 4px solid var(--evc); background: color-mix(in srgb, var(--evc) 18%, var(--panel)); }
-.week .blk b { display: block; font-weight: 600; }
-.week .nowline { position: absolute; left: 0; right: 0; height: 2px; background: var(--bad); z-index: 2; }
+/* week view (same as the Android app): time grid on bigger screens, day list on a phone */
+.wk { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); padding: .5rem .6rem .75rem; }
+.wk-row { display: grid; grid-template-columns: 3.3rem repeat(7, minmax(0, 1fr)); }
+.wk-head { text-align: center; padding: .25rem 0 .35rem; cursor: pointer; }
+.wk-head span { display: block; font-size: .8rem; letter-spacing: 1px; color: var(--muted); }
+.wk-head b { display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; margin-top: .25rem; border-radius: 50%; font-size: 1.2rem; }
+.wk-head b.today { background: var(--accent); color: #fff; }
+.wk-alldayrow { padding: .4rem 0; border-bottom: 1px solid var(--line); }
+.wk-adlabel { font-size: .75rem; color: var(--muted); padding-top: .35rem; }
+.wk-allday { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 1.8rem; min-height: 1.8rem; }
+.wk-chip { margin: 0 2px 3px; padding: .2rem .45rem; border-radius: 7px; color: #fff; font-size: .82rem; font-weight: 600; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; cursor: pointer; }
+.wk-chip.from { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.wk-chip.to { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.wk-body { margin-top: .6rem; }
+.wk-gutter { position: relative; }
+.wk-hourlabel { position: absolute; left: 0; font-size: .75rem; color: var(--muted); }
+.wk-col { position: relative; border: .5px solid var(--line); cursor: pointer; }
+.wk-col.today { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.wk-line { position: absolute; left: 0; right: 0; height: 1px; background: var(--line); }
+.wk-blk { position: absolute; border-radius: 8px; padding: 3px 6px; color: #fff; overflow: hidden; cursor: pointer; z-index: 1; }
+.wk-blk b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: .8rem; line-height: 1rem; font-weight: 600; }
+.wk-blk span { display: block; font-size: .74rem; opacity: .9; white-space: nowrap; }
+.wk-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--bad); z-index: 2; }
+.wk-nowdot { position: absolute; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--bad); z-index: 2; }
+.wk-day + .wk-day { border-top: 1px solid var(--line); }
+.wk-dayhead { display: flex; align-items: center; padding-top: .6rem; font-weight: 800; font-size: .85rem; letter-spacing: .5px; }
+.wk-dayhead span { flex: 1; }
+.wk-add { border: 0; background: none; color: var(--calendar); font-size: 1.4rem; line-height: 1; padding: .2rem .6rem; cursor: pointer; }
+.wk-none { color: var(--faint); padding-bottom: .5rem; }
 
 /* ---------------------------------------------------------------- shopping & meals */
 .qty { color: var(--muted); font-size: .95rem; white-space: nowrap; }
