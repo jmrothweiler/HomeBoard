@@ -69,27 +69,9 @@ fun CalendarScreen(vm: HomeViewModel, wide: Boolean, openEvent: (CalEvent) -> Un
     val today = LocalDate.now()
 
     val grid: @Composable () -> Unit = {
-        if (!wide) PhoneMonthGrid(vm, start, weeks, dow, month, selected, today) { day ->
+        MonthGrid(vm, start, weeks, dow, month, selected, today, big = wide) { day ->
             selected = day
             if (YearMonth.from(day) != month) vm.showMonth(YearMonth.from(day))
-        }
-        else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                dow.forEach { Text(it.uppercase(), color = HB.muted, fontSize = 13.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-            }
-            for (w in 0 until weeks) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (d in 0 until 7) {
-                        val day = start.plusDays((w * 7 + d).toLong())
-                        val evs = vm.monthEvents.filter { it.overlaps(day) }
-                        DayCell(vm, day, evs, inMonth = YearMonth.from(day) == month, isToday = day == today,
-                            isSelected = day == selected, wide = wide, modifier = Modifier.weight(1f)) {
-                            selected = day
-                            if (YearMonth.from(day) != month) vm.showMonth(YearMonth.from(day))
-                        }
-                    }
-                }
-            }
         }
     }
     val dayPanel: @Composable () -> Unit = {
@@ -282,42 +264,6 @@ private fun WeekAgenda(vm: HomeViewModel, ws: LocalDate, openEvent: (CalEvent) -
 }
 
 @Composable
-private fun DayCell(vm: HomeViewModel, day: LocalDate, evs: List<CalEvent>, inMonth: Boolean, isToday: Boolean, isSelected: Boolean,
-                    wide: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier
-            .heightIn(min = if (wide) 96.dp else 54.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(HB.panel.copy(alpha = if (inMonth) 1f else 0.4f))
-            .border(if (isSelected) 2.dp else 1.dp, if (isSelected) HB.accent else HB.line, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(5.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Box(
-            Modifier.size(28.dp).clip(CircleShape).background(if (isToday) HB.accent else Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(day.dayOfMonth.toString(), fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
-                color = if (isToday) HB.accentInk else if (inMonth) HB.text else HB.faint)
-        }
-        if (wide) {
-            evs.take(3).forEach { e ->
-                val c = hexColor(vm.eventColor(e), HB.neutral)
-                val label = (if (e.allDay || e.start.toLocalDate() != day) "" else fmtTime(e.start.toLocalTime()).replace(":00", "").replace(" ", "").lowercase() + " ") + e.title
-                Text(label, fontSize = 12.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(c).padding(horizontal = 5.dp, vertical = 1.dp))
-            }
-            if (evs.size > 3) Text("+${evs.size - 3} more", fontSize = 12.sp, color = HB.muted)
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(start = 3.dp)) {
-                evs.take(4).forEach { e -> Dot(hexColor(vm.eventColor(e), HB.neutral), 7) }
-            }
-        }
-    }
-}
-
-@Composable
 fun EventDetailDialog(vm: HomeViewModel, e: CalEvent, onClose: () -> Unit) {
     val cal = vm.calendarFor(e)
     val whenText = if (e.allDay) {
@@ -353,41 +299,52 @@ fun EventDetailDialog(vm: HomeViewModel, e: CalEvent, onClose: () -> Unit) {
 }
 
 
-/* ------------------------------------------------------------------ phone month view */
+/* ------------------------------------------------------------------ month view */
 
-private const val PHONE_SLOTS = 3
-private val NUM_H = 24.dp
-private val LANE_H = 17.dp
+/** Sizes for the month grid: a phone's, or a tablet's ([big]) with more room. */
+private class MonthSizes(big: Boolean) {
+    val slots = if (big) 4 else 3                 // labels a day has room for (bars count too)
+    val numH = if (big) 30.dp else 24.dp
+    val laneH = if (big) 19.dp else 17.dp
+    val font = if (big) 12.sp else 10.sp
+    val line = if (big) 15.sp else 13.sp
+    val numSize = if (big) 26.dp else 20.dp
+    val bottom = if (big) 6.dp else 14.dp
+    val numFont = if (big) 15.sp else 12.sp
+    val pad = if (big) 3.dp else 1.dp
+    val showTimes = big
+}
 
 /**
- * The month on a phone: one joined grid, so names get the full width of each day. Multi-day events are one bar across
- * their days at the top, drawn over the grid lines; each day's own events go below. A day with just one event lets its
- * name wrap onto the free lines. Tap a day for its full list below the month.
+ * The month: one joined grid, so names get the full width of each day. Multi-day events are one bar across their
+ * days at the top, drawn over the grid lines; each day's own events go below. A day with just one event lets its
+ * name wrap onto the free lines. Tap a day for its full list. The web app draws the same (monthLayout.ts).
  */
 @Composable
-private fun PhoneMonthGrid(vm: HomeViewModel, start: LocalDate, weeks: Int, dow: List<String>, month: YearMonth, selected: LocalDate, today: LocalDate,
-                           onSelect: (LocalDate) -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+private fun MonthGrid(vm: HomeViewModel, start: LocalDate, weeks: Int, dow: List<String>, month: YearMonth, selected: LocalDate, today: LocalDate,
+                      big: Boolean, onSelect: (LocalDate) -> Unit) {
+    val z = remember(big) { MonthSizes(big) }
+    val shape = RoundedCornerShape(if (big) 16.dp else 12.dp)
     Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, HB.line, shape).background(HB.panel)) {
-        Row(Modifier.fillMaxWidth().background(HB.panel2).padding(vertical = 6.dp)) {
-            dow.forEach { Text(it.take(3).uppercase(), color = HB.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+        Row(Modifier.fillMaxWidth().background(HB.panel2).padding(vertical = if (big) 8.dp else 6.dp)) {
+            dow.forEach { Text(it.take(3).uppercase(), color = HB.muted, fontSize = if (big) 13.sp else 11.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         }
         for (w in 0 until weeks) {
             val ws = start.plusDays((w * 7).toLong())
-            PhoneWeek(vm, ws, org.rothweiler.homeboard.core.MonthLayout.week(vm.monthEvents, ws), month, selected, today, onSelect)
+            MonthWeek(vm, ws, org.rothweiler.homeboard.core.MonthLayout.week(vm.monthEvents, ws), month, selected, today, z, onSelect)
         }
     }
 }
 
 @Composable
-private fun PhoneWeek(vm: HomeViewModel, ws: LocalDate, lay: org.rothweiler.homeboard.core.WeekLayout, month: YearMonth, selected: LocalDate,
-                      today: LocalDate, onSelect: (LocalDate) -> Unit) {
-    val room = maxOf(1, PHONE_SLOTS - lay.lanes)
+private fun MonthWeek(vm: HomeViewModel, ws: LocalDate, lay: org.rothweiler.homeboard.core.WeekLayout, month: YearMonth, selected: LocalDate,
+                      today: LocalDate, z: MonthSizes, onSelect: (LocalDate) -> Unit) {
+    val room = maxOf(1, z.slots - lay.lanes)
     val lineColor = HB.line
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cw = maxWidth / 7
-        Row(Modifier.fillMaxWidth().height(NUM_H + LANE_H * PHONE_SLOTS + 14.dp)) {
+        Row(Modifier.fillMaxWidth().height(z.numH + z.laneH * z.slots + z.bottom)) {
             for (c in 0 until 7) {
                 val day = ws.plusDays(c.toLong())
                 val evs = lay.singles[c]
@@ -404,25 +361,26 @@ private fun PhoneWeek(vm: HomeViewModel, ws: LocalDate, lay: org.rothweiler.home
                         }
                         .then(if (day == selected) Modifier.border(2.dp, HB.accent) else Modifier)
                         .clickable { onSelect(day) }
-                        .padding(horizontal = 1.dp, vertical = 2.dp)
+                        .padding(horizontal = z.pad, vertical = 2.dp)
                         .alpha(if (inMonth) 1f else 0.45f),
                 ) {
-                    Box(Modifier.height(NUM_H - 4.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.height(z.numH - 4.dp), contentAlignment = Alignment.CenterStart) {
                         val isToday = day == today
-                        Box(Modifier.padding(start = 1.dp).size(20.dp).clip(CircleShape).background(if (isToday) HB.accent else Color.Transparent),
+                        Box(Modifier.padding(start = 1.dp).size(z.numSize).clip(CircleShape).background(if (isToday) HB.accent else Color.Transparent),
                             contentAlignment = Alignment.Center) {
-                            Text(day.dayOfMonth.toString(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (isToday) HB.accentInk else HB.text)
+                            Text(day.dayOfMonth.toString(), fontSize = z.numFont, fontWeight = FontWeight.Bold, color = if (isToday) HB.accentInk else HB.text)
                         }
                     }
-                    Spacer(Modifier.height(LANE_H * lay.lanes + 2.dp))
+                    Spacer(Modifier.height(z.laneH * lay.lanes + 2.dp))
                     evs.take(maxOf(0, fits)).forEach { e ->
                         val wrap = evs.size == 1 && more == 0 && room > 1
-                        Text(e.title, fontSize = 10.sp, lineHeight = 13.sp, color = Color.White, fontWeight = FontWeight.SemiBold,
-                            maxLines = if (wrap) room else 1, softWrap = wrap, overflow = if (wrap) TextOverflow.Ellipsis else TextOverflow.Clip,
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp).clip(RoundedCornerShape(3.dp))
-                                .background(hexColor(vm.eventColor(e), HB.neutral)).padding(horizontal = 2.dp, vertical = 1.dp))
+                        val time = if (z.showTimes && !e.allDay) fmtTime(e.start.toLocalTime()).replace(":00", "").replace(" ", "").lowercase() + " " else ""
+                        Text(time + e.title, fontSize = z.font, lineHeight = z.line, color = Color.White, fontWeight = FontWeight.SemiBold,
+                            maxLines = if (wrap) room else 1, softWrap = wrap, overflow = if (wrap || z.showTimes) TextOverflow.Ellipsis else TextOverflow.Clip,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp).clip(RoundedCornerShape(4.dp))
+                                .background(hexColor(vm.eventColor(e), HB.neutral)).padding(horizontal = if (z.showTimes) 5.dp else 2.dp, vertical = 1.dp))
                     }
-                    if (more > 0) Text("+$more", fontSize = 10.sp, color = HB.muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp))
+                    if (more > 0) Text("+$more", fontSize = z.font, color = HB.muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp))
                 }
             }
         }
@@ -432,11 +390,11 @@ private fun PhoneWeek(vm: HomeViewModel, ws: LocalDate, lay: org.rothweiler.home
             val endPad = if (b.toAfter) 0.dp else 2.dp
             val bar = RoundedCornerShape(topStart = if (b.fromBefore) 0.dp else 4.dp, bottomStart = if (b.fromBefore) 0.dp else 4.dp,
                 topEnd = if (b.toAfter) 0.dp else 4.dp, bottomEnd = if (b.toAfter) 0.dp else 4.dp)
-            Text(b.event.title, fontSize = 10.sp, lineHeight = 13.sp, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            Text(b.event.title, fontSize = z.font, lineHeight = z.line, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 softWrap = false, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.offset(x = cw * b.col + startPad, y = NUM_H + LANE_H * b.lane)
-                    .width(cw * b.cols - startPad - endPad).height(LANE_H - 2.dp)
-                    .clip(bar).background(hexColor(vm.eventColor(b.event), HB.neutral)).padding(horizontal = 3.dp, vertical = 1.dp))
+                modifier = Modifier.offset(x = cw * b.col + startPad, y = z.numH + z.laneH * b.lane)
+                    .width(cw * b.cols - startPad - endPad).height(z.laneH - 2.dp)
+                    .clip(bar).background(hexColor(vm.eventColor(b.event), HB.neutral)).padding(horizontal = if (z.showTimes) 6.dp else 3.dp, vertical = 1.dp))
         }
     }
 }
