@@ -1,5 +1,6 @@
 package org.rothweiler.homeboard.ui
 
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -36,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -286,47 +288,53 @@ private fun StorePicker(vm: HomeViewModel, selected: StoreT?, onSelect: (StoreT?
     }
 }
 
-/**
- * The Add box: type a new item, or pick something bought before. Tapping it lists past items that aren't on the list
- * (newest first); typing narrows them. Picking one adds it, and the list stays open for more.
- */
+/** The Add box itself; the list of past items it opens is [AddSuggestions], shown under the add row. */
 @Composable
-private fun AddItemField(vm: HomeViewModel, store: StoreT?, text: String, onText: (String) -> Unit, onAdd: () -> Unit, modifier: Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    var dismissed by remember { mutableStateOf(false) }
+private fun AddItemField(store: StoreT?, text: String, onText: (String) -> Unit, onAdd: () -> Unit, onFocus: (Boolean) -> Unit, modifier: Modifier) {
+    OutlinedTextField(text, onText,
+        placeholder = { Text(if (store != null) "Add an item for ${store.name}…" else "Add an item…") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onAdd() }),
+        modifier = modifier.onFocusChanged { onFocus(it.isFocused) })
+}
+
+/**
+ * Things bought before that aren't on the list (newest first), narrowed by what's typed. It sits under the add row,
+ * pushing the list down, so it never covers the box (a pop-up would, with the keyboard open). Picking one adds it, and
+ * the list stays open for more; Done closes it.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun AddSuggestions(vm: HomeViewModel, store: StoreT?, text: String, onPicked: () -> Unit, onAddTyped: () -> Unit, onDone: () -> Unit) {
     val onList = vm.groceries.filter { !it.done }.map { it.summary.lowercase() }.toSet()
     val items = org.rothweiler.homeboard.core.groceryAgain(vm.house.groceryHistory, onList, store?.name, text)
     val typed = text.trim()
     val exact = typed.isNotEmpty() && (items.any { it.text.equals(typed, ignoreCase = true) } || typed.lowercase() in onList)
-    val open = focused && !dismissed && (items.isNotEmpty() || (typed.isNotEmpty() && !exact))
-    Box(modifier) {
-        OutlinedTextField(text, { onText(it); dismissed = false },
-            placeholder = { Text(if (store != null) "Add an item for ${store.name}…" else "Add an item…") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onAdd() }),
-            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused; if (it.isFocused) dismissed = false })
-        // Not focusable, so typing carries on in the box while the list is open.
-        androidx.compose.material3.DropdownMenu(open, onDismissRequest = { dismissed = true },
-            properties = androidx.compose.ui.window.PopupProperties(focusable = false),
-            modifier = Modifier.heightIn(max = 380.dp).widthIn(min = 260.dp)) {
-            if (items.isNotEmpty()) Text(if (store != null) "ADD AGAIN AT ${store.name.uppercase()}" else "ADD AGAIN", color = HB.muted, fontSize = 12.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+    if (items.isEmpty() && (typed.isEmpty() || exact)) return
+    // Keep the list on screen above the keyboard.
+    val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    LaunchedEffect(items.size, typed) { kotlinx.coroutines.delay(250); bring.bringIntoView() }
+    val shape = RoundedCornerShape(14.dp)
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(bring).clip(shape).border(1.dp, HB.line, shape).background(HB.panel).padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 4.dp)) {
+            Text(if (items.isEmpty()) "NEW ITEM" else if (store != null) "ADD AGAIN AT ${store.name.uppercase()}" else "ADD AGAIN", color = HB.muted, fontSize = 12.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onDone) { Text("Done", color = HB.grocery) }
+        }
+        Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
             items.forEach { g ->
                 val st = store ?: g.store?.let { vm.house.storeByName(it) }
-                androidx.compose.material3.DropdownMenuItem(
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(g.text, fontSize = 17.sp, modifier = Modifier.weight(1f, fill = false))
-                            if (st == null && store == null) Text("Any store", color = HB.muted, fontSize = 13.sp, modifier = Modifier.padding(start = 20.dp))
-                        }
-                    },
-                    leadingIcon = { if (st != null) StoreIcon(vm, st, 22) else Dot(HB.grocery, 10) },
-                    onClick = { vm.addGrocery(g.text, st); onText("") },
-                )
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { vm.addGrocery(g.text, st); onPicked() }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (st != null) StoreIcon(vm, st, 22) else Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { Dot(HB.grocery, 10) }
+                    Text(g.text, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                    if (st == null && store == null) Text("Any store", color = HB.muted, fontSize = 13.sp)
+                }
             }
-            if (typed.isNotEmpty() && !exact) androidx.compose.material3.DropdownMenuItem(
-                text = { Text("+ Add “$typed”", color = HB.grocery, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
-                onClick = { onAdd() })
+            if (typed.isNotEmpty() && !exact) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onAddTyped() }.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("+ Add “$typed”", color = HB.grocery, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            }
         }
     }
 }
@@ -336,10 +344,15 @@ private fun AddItemField(vm: HomeViewModel, store: StoreT?, text: String, onText
 private fun ShoppingBody(vm: HomeViewModel, store: StoreT?, done: List<TaskItem>, onEdit: (TaskItem) -> Unit) {
     var text by remember { mutableStateOf("") }
     var addTo by remember(store?.id) { mutableStateOf(store) }
+    var focused by remember { mutableStateOf(false) }
+    var suggest by remember { mutableStateOf(false) }   // the past-items list under the add row
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         val add = { if (text.isNotBlank()) { vm.addGrocery(text, store ?: addTo); text = "" } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AddItemField(vm, store, text, { text = it }, onAdd = { add() }, modifier = Modifier.widthIn(min = 240.dp).weight(1f))
+            AddItemField(store, text, { text = it; suggest = true }, onAdd = { add() },
+                onFocus = { f -> if (f && !focused) suggest = true; focused = f },
+                modifier = Modifier.widthIn(min = 240.dp).weight(1f))
             if (store == null && vm.house.stores.isNotEmpty()) Picker(null, listOf<StoreT?>(null) + vm.house.stores, addTo, { it?.name ?: "Any store" },
                 Modifier.widthIn(min = 150.dp, max = 220.dp), leading = { st -> if (st != null) StoreIcon(vm, st, 22) }) { addTo = it }
             Button(onClick = { add() }, enabled = text.isNotBlank(), modifier = Modifier.heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp),
@@ -347,6 +360,8 @@ private fun ShoppingBody(vm: HomeViewModel, store: StoreT?, done: List<TaskItem>
                 Text("Add", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             }
         }
+        if (focused && suggest) AddSuggestions(vm, store, text, onPicked = { text = "" }, onAddTyped = { add() },
+            onDone = { suggest = false; focus.clearFocus() })
 
         val open = vm.groceries.filter { !it.done && (store == null || vm.storeOf(it)?.id == store.id) }
         val tint = store?.let { hexColor(it.color) } ?: HB.grocery
