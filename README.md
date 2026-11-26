@@ -63,6 +63,8 @@ Tip: the wall tablet can use a separate "family" Nextcloud account that everythi
 
 - **Calendar:** switch between **Month** and **Week** at the top. Each device remembers its choice. On the
   tablet the week is a time grid; on a phone it's a day-by-day list.
+  On a phone the month shows event names in each day (a day with one event wraps its name over several lines),
+  and an event lasting several days is one bar across those days. Tap a day for its full list below.
 - **Event colors:** an event can have its own color instead of its calendar's: pick one under **Color** when adding
   it, or tap the event and pick one there (for a repeating event, every occurrence). **Calendar** goes back to the
   calendar's color. Colors are saved in the event the standard way, so Nextcloud's Calendar shows them too (as the

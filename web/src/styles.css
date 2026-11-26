@@ -235,17 +235,41 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 .trash p { margin: 0; color: var(--muted); }
 
 /* ---------------------------------------------------------------- calendar */
-.month { display: grid; grid-template-columns: repeat(7, 1fr); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--panel); }
-.month .dow { padding: .45rem .6rem; font-size: .78rem; font-weight: 800; letter-spacing: 1px; color: var(--muted); background: var(--panel2); text-transform: uppercase; }
-.month .cell { min-height: 7.2rem; border-top: 1px solid var(--line); border-left: 1px solid var(--line); padding: .35rem .4rem; cursor: pointer; overflow: hidden; }
-.month .cell:nth-child(7n + 1) { border-left: 0; }
-.month .cell:hover { background: color-mix(in srgb, var(--panel2) 60%, transparent); }
-.month .cell.other { opacity: .45; }
-.month .num { font-weight: 700; font-size: .95rem; width: 1.9rem; height: 1.9rem; display: grid; place-items: center; border-radius: 50%; margin-bottom: 2px; }
-.month .cell.today .num { background: var(--calendar); color: #fff; }
 .ev { font-size: .78rem; padding: .12rem .4rem; border-radius: 6px; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ev.timed { background: transparent !important; color: var(--text) !important; padding-left: .2rem; }
-.ev.timed::before { content: ""; display: inline-block; width: .45rem; height: .45rem; border-radius: 50%; background: var(--evc); margin-right: .3rem; vertical-align: middle; }
+.month { --numh: 2.1rem; --laneh: 1.35rem; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--panel); }
+.month .mrow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.month .mweek { position: relative; }
+.month .dow { padding: .45rem .6rem; font-size: .78rem; font-weight: 800; letter-spacing: 1px; color: var(--muted); background: var(--panel2); text-transform: uppercase; }
+.month .cell { min-height: 7.2rem; border-top: 1px solid var(--line); border-left: 1px solid var(--line); padding: .3rem .25rem; cursor: pointer; overflow: hidden; min-width: 0; }
+.month .cell:first-child { border-left: 0; }
+.month .cell:hover { background: color-mix(in srgb, var(--panel2) 60%, transparent); }
+.month .cell.other > * { opacity: .45; }
+.month .cell.sel { box-shadow: inset 0 0 0 2px var(--calendar); }
+.month .num { font-weight: 700; font-size: .95rem; width: 1.8rem; height: 1.8rem; display: grid; place-items: center; border-radius: 50%; margin-bottom: 2px; }
+.month .cell.today .num { background: var(--calendar); color: #fff; }
+.month .lanes { height: calc(var(--lanes) * var(--laneh)); }
+.month .mspans { position: absolute; left: 0; right: 0; top: calc(var(--numh) + .1rem); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-rows: var(--laneh); pointer-events: none; z-index: 1; }
+.month .span { margin: 0 3px 2px; padding: 0 .4rem; border-radius: 5px; color: #fff; font-size: .78rem; font-weight: 600; line-height: calc(var(--laneh) - 2px);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.month .span.from { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.month .span.to { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.month .ev { color: #fff; font-weight: 600; font-size: .78rem; line-height: 1.15rem; padding: 0 .35rem; border-radius: 5px; margin-bottom: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A day with just one event: its name wraps onto the free lines instead of being cut short. */
+.month .ev.wrap { white-space: normal; overflow-wrap: break-word; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp, 1); line-clamp: var(--clamp, 1); }
+.month .ev .tm { font-weight: 500; opacity: .9; }
+@media (max-width: 640px) {
+  .month { --numh: 1.55rem; --laneh: 1.05rem; border-radius: 12px; }
+  .month .dow { padding: .35rem 0; text-align: center; font-size: .7rem; letter-spacing: 0; }
+  .month .cell { min-height: 5.6rem; padding: 2px 1px; }
+  .month .num { width: 1.35rem; height: 1.35rem; font-size: .78rem; margin: 0 0 1px 1px; }
+  .month .ev, .month .span { font-size: .64rem; line-height: .92rem; padding: 0 2px; border-radius: 3px; }
+  .month .span { line-height: calc(var(--laneh) - 2px); margin: 0 1px 2px; }
+  .month .ev .tm { display: none; }
+  .month .ev:not(.wrap), .month .span { text-overflow: clip; }
+  .month .more { font-size: .64rem; padding-left: 2px; font-weight: 700; }
+}
 .more { font-size: .75rem; color: var(--muted); padding-left: .3rem; }
 
 .week { display: grid; grid-template-columns: 4rem repeat(7, 1fr); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--panel); }

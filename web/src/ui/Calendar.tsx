@@ -7,6 +7,7 @@ import {
 } from '../core/dates'
 import { describeRepeat, nth, type Repeat, type RepeatFreq } from '../core/repeat'
 import { overlaps, type CalEvent, type CalendarInfo } from '../core/dav'
+import { weekLayout } from '../core/monthLayout'
 import { Btn, C, Chip, ColorPicker, Dialog, Dot, Empty, Section, Seg, Switch } from './common'
 
 const evColor = (e: CalEvent) => eventColor(e) ?? 'var(--neutral)'
@@ -92,6 +93,9 @@ const addMonthsSafe = (m: LocalDate, n: number) => {
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
+/** Labels a day's box has room for (bars for multi-day events count too): 3 on a phone, 4 on a bigger screen. */
+const slots = () => (typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches ? 3 : 4)
+
 function MonthGrid({ month, events, selected, onSelect }: { month: LocalDate; events: CalEvent[]; selected: LocalDate; onSelect: (d: LocalDate) => void }) {
   const s = useApp()
   const start = monthGridStart(month)
@@ -102,21 +106,40 @@ function MonthGrid({ month, events, selected, onSelect }: { month: LocalDate; ev
   const t = today()
   return (
     <div class="month" role="grid">
-      {Array.from({ length: 7 }, (_, i) => <div key={i} class="dow">{DOW[(first + i) % 7]}</div>)}
-      {Array.from({ length: weeks * 7 }, (_, i) => {
-        const d = addDays(start, i)
-        const evs = events.filter(e => overlaps(e, d))
-        const cls = ['cell', d.slice(0, 7) !== month.slice(0, 7) && 'other', d === t && 'today'].filter(Boolean).join(' ')
+      <div class="mrow dows">{Array.from({ length: 7 }, (_, i) => <div key={i} class="dow">{DOW[(first + i) % 7]}</div>)}</div>
+      {Array.from({ length: weeks }, (_, w) => {
+        const ws = addDays(start, w * 7)
+        const lay = weekLayout(events, ws)
+        const room = Math.max(1, slots() - lay.lanes)
         return (
-          <div key={d} class={cls} style={d === selected ? { outline: '2px solid var(--calendar)', outlineOffset: '-2px' } : undefined} onClick={() => onSelect(d)} role="gridcell" aria-label={shortDate(d)}>
-            <div class="num">{dayOfMonth(d)}</div>
-            {evs.slice(0, 3).map(e => {
-              const col = evColor(e)
-              return e.allDay
-                ? <div key={e.uid} class="ev" style={{ background: col, color: '#fff' }}>{e.title}</div>
-                : <div key={e.uid} class="ev timed" style={{ '--evc': col }}>{clock(e.start).replace(':00', '').replace(' ', '').toLowerCase()} {e.title}</div>
+          <div key={ws} class="mrow mweek" style={{ '--lanes': lay.lanes }}>
+            {lay.singles.map((evs, c) => {
+              const d = addDays(ws, c)
+              const extra = lay.hidden[c]
+              const fits = evs.length + (extra ? 1 : 0) <= room ? evs.length : room - 1
+              const more = evs.length - fits + extra
+              const cls = ['cell', d.slice(0, 7) !== month.slice(0, 7) && 'other', d === t && 'today', d === selected && 'sel'].filter(Boolean).join(' ')
+              return (
+                <div key={d} class={cls} onClick={() => onSelect(d)} role="gridcell" aria-label={shortDate(d)}>
+                  <div class="num">{dayOfMonth(d)}</div>
+                  <div class="lanes" />
+                  {evs.slice(0, Math.max(0, fits)).map(e => (
+                    // A day with just one event lets its name wrap onto the free lines.
+                    <div key={e.uid} class={evs.length === 1 && !more && room > 1 ? 'ev wrap' : 'ev'} style={{ background: evColor(e), '--clamp': room }}>
+                      {!e.allDay && <span class="tm">{clock(e.start).replace(':00', '').replace(' ', '').toLowerCase()} </span>}{e.title}
+                    </div>
+                  ))}
+                  {more > 0 && <div class="more">+{more}</div>}
+                </div>
+              )
             })}
-            {evs.length > 3 && <div class="more">+{evs.length - 3} more</div>}
+            {/* Multi-day events: one bar across their days, drawn over the grid lines. */}
+            <div class="mspans" aria-hidden="true">
+              {lay.spans.map(b => (
+                <div key={b.event.uid + b.event.start.getTime()} class={`span${b.fromBefore ? ' from' : ''}${b.toAfter ? ' to' : ''}`}
+                  style={{ gridColumn: `${b.col + 1} / span ${b.cols}`, gridRow: b.lane + 1, background: evColor(b.event) }}>{b.event.title}</div>
+              ))}
+            </div>
           </div>
         )
       })}

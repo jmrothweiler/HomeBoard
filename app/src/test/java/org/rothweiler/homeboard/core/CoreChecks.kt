@@ -21,7 +21,7 @@ object CoreChecks {
 
     fun runAll(): Int {
         count = 0
-        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport(); medRange(); repeats(); photos(); eventColors(); groceryAgainCheck()
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport(); medRange(); repeats(); photos(); eventColors(); groceryAgainCheck(); monthLayout()
         return count
     }
 
@@ -254,6 +254,32 @@ END:VCALENDAR
             "RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261218T055959Z" in ics && ics.indexOf("BEGIN:VTIMEZONE") < ics.indexOf("BEGIN:VEVENT"), "repeating event: $ics")
         dav.createEvent(cal, "Dentist", tue.atTime(t), tue.atTime(18, 0), false, null, null, z)
         check("DTSTART:20261110T233000Z" in (fake.lastPut ?: "") && "RRULE" !in (fake.lastPut ?: ""), "one-off event unchanged")
+    }
+
+    fun monthLayout() {
+        fun ev(t: String, s: LocalDateTime, e: LocalDateTime, allDay: Boolean = false) = CalEvent("h$t", "c", t, t, s, e, allDay, null, null, false)
+        val ws = LocalDate.of(2026, 12, 13)   // a Sunday
+        val d = { day: Int -> LocalDate.of(2026, 12, day) }
+        val trip = ev("Trip", d(16).atStartOfDay(), d(19).atStartOfDay(), allDay = true)          // Wed–Fri
+        val late = ev("Late", d(11).atTime(20, 0), d(14).atTime(9, 0))                            // from last week to Mon
+        val camp = ev("Camp", d(18).atStartOfDay(), d(22).atStartOfDay(), allDay = true)          // Fri – next Mon
+        val party = ev("Party", d(18).atTime(18, 0), d(18).atTime(22, 0))
+        val bday = ev("Bday", d(18).atStartOfDay(), d(19).atStartOfDay(), allDay = true)
+        val third = ev("Third", d(16).atStartOfDay(), d(17).atStartOfDay().plusDays(1), allDay = true)  // Wed–Thu
+        val fair = ev("Fair", d(16).atStartOfDay(), d(19).atStartOfDay(), allDay = true)          // Wed–Fri too
+        val l = MonthLayout.week(listOf(trip, late, camp, party, bday, third, fair), ws)
+        eq(MonthLayout.lastDay(trip), d(18), "all-day end is exclusive")
+        eq(MonthLayout.lastDay(party), d(18), "same-day timed event")
+        val bars = l.spans.associate { it.event.title to Triple(it.col, it.cols, it.lane) }
+        eq(bars["Late"], Triple(0, 2, 0), "continues from last week: ${l.spans}")
+        eq(bars["Fair"], Triple(3, 3, 0), "Wed–Fri reuses lane 0 after Late ends")
+        eq(bars["Trip"], Triple(3, 3, 1), "an overlapping bar goes below")
+        check("Third" !in bars && "Camp" !in bars, "bars past the second row don't fit")
+        eq(l.hidden, listOf(0, 0, 0, 1, 1, 1, 1), "counted on their days instead")
+        check(l.spans.first { it.event.title == "Late" }.fromBefore, "marked as continuing")
+        eq(l.lanes, 2, "two rows of bars")
+        eq(l.singles[5].map { it.title }, listOf("Bday", "Party"), "a day's own events: all-day first")
+        eq(MonthLayout.week(listOf(camp), ws).spans.single().let { it.col to it.toAfter }, 5 to true, "runs into next week")
     }
 
     fun groceryAgainCheck() {

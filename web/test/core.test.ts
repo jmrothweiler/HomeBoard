@@ -95,7 +95,8 @@ describe('CalDAV client', () => {
     const evs = await dav.events(fam, new Date(2026, 10, 1), new Date(2026, 10, 10))
     expect(evs.some(e => e.title === 'Grandma visiting' && e.allDay)).toBe(true)
     expect(overlaps(evs.find(e => e.title === 'Grandma visiting')!, '2026-11-05')).toBe(true)
-    expect(overlaps(evs.find(e => e.title === 'Grandma visiting')!, '2026-11-06')).toBe(false)
+    expect(overlaps(evs.find(e => e.title === 'Grandma visiting')!, '2026-11-07')).toBe(true)   // three days
+    expect(overlaps(evs.find(e => e.title === 'Grandma visiting')!, '2026-11-08')).toBe(false)
     const href = await dav.createEvent(fam, 'Haircut', new Date(2026, 10, 4, 15), new Date(2026, 10, 4, 16), false, null, null)
     expect(href.endsWith('.ics')).toBe(true)
     const list = await dav.makeCalendar('Groceries 2', ['VTODO'])

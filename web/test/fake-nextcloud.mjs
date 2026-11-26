@@ -271,9 +271,9 @@ export function demo(fake, today = new Date()) {
     const uid = crypto.randomUUID()
     fake.putObject(cal, uid + '.ics', `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART:${utc(s)}\r\nDTEND:${utc(e)}\r\nSUMMARY:${title}\r\n${extra}END:VEVENT\r\nEND:VCALENDAR\r\n`)
   }
-  const allDay = (cal, title, day) => {
+  const allDay = (cal, title, day, days = 1) => {
     const uid = crypto.randomUUID()
-    const d = ymd(day).replace(/-/g, ''), e = ymd(add(day, 1)).replace(/-/g, '')
+    const d = ymd(day).replace(/-/g, ''), e = ymd(add(day, days)).replace(/-/g, '')
     fake.putObject(cal, uid + '.ics', `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART;VALUE=DATE:${d}\r\nDTEND;VALUE=DATE:${e}\r\nSUMMARY:${title}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`)
   }
   const task = (cal, summary, cats = [], desc = '', done = false, due = null) => {
@@ -294,7 +294,7 @@ export function demo(fake, today = new Date()) {
   ev(fam, 'Ava — piano lesson', t, 16, 30, 45)
   ev(work, 'Team standup', t, 9, 0, 30)
   ev(fam, 'Dentist (Leo)', add(t, 1), 10, 15, 60)
-  allDay(fam, 'Grandma visiting', add(t, 2))
+  allDay(fam, 'Grandma visiting', add(t, 2), 3)
   ev(fam, 'Soccer practice', add(t, 2), 17, 30, 90)
   ev(work, 'Quarterly review', add(t, 3), 13, 0, 90)
   ev(fam, 'Date night', add(t, 4), 19, 0, 150)
@@ -302,6 +302,7 @@ export function demo(fake, today = new Date()) {
   ev(fam, 'Book club', add(t, 9), 19, 30, 90)
   allDay(fam, 'School holiday', add(t, 12))
   ev(work, 'Flight to Denver', add(t, 15), 7, 40, 150)
+  allDay(work, 'Denver work trip', add(t, 15), 4)
   task(todo, 'Call the plumber', ['Jon'], '', false, ymd(t))
   task(todo, 'Sign permission slip', ['Sara'], '', false, ymd(add(t, 1)))
   task(todo, 'Return library books', ['Ava'])
