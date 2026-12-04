@@ -524,3 +524,20 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
   .prn-row > .pill { margin-left: auto; }
 }
 .add-box .dd-menu { min-width: max(100%, 15rem); }
+
+/* day view */
+.dayv .dv-allday { display: grid; grid-template-columns: 3.3rem minmax(0, 1fr); padding: .3rem 0 .5rem; border-bottom: 1px solid var(--line); }
+.dv-chips { display: flex; flex-direction: column; gap: 3px; min-height: 1.6rem; }
+.dv-chips .wk-chip { margin: 0; font-size: .9rem; padding: .3rem .6rem; }
+.dv-body { display: grid; grid-template-columns: 3.3rem minmax(0, 1fr); margin-top: .7rem; }
+.dv-blk { padding: 4px 9px; }
+.dv-blk b { font-size: .92rem; line-height: 1.15rem; }
+.dv-blk span { font-size: .8rem; }
+.minimonth { padding: .8rem 1rem; align-self: start; }
+.mm-nav { border: 0; background: none; color: var(--muted); font-size: 1.3rem; padding: 0 .5rem; cursor: pointer; }
+.mm-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: .5rem; text-align: center; }
+.mm-dow { font-size: .75rem; color: var(--muted); padding: .2rem 0; }
+.mm-day { border: 0; background: none; color: var(--text); font: inherit; font-size: .9rem; height: 2.1rem; width: 2.1rem; margin: auto; border-radius: 50%; cursor: pointer; }
+.mm-day:hover { background: var(--panel2); }
+.mm-day.today { color: var(--accent); font-weight: 800; }
+.mm-day.on { background: var(--accent); color: #fff; font-weight: 800; }

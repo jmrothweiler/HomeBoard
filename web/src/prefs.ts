@@ -15,6 +15,7 @@ export interface Prefs {
   nightStart: string
   nightEnd: string
   calendarWeek: boolean
+  calendarView?: 'month' | 'week' | 'day'   // newer than calendarWeek, which older versions saved
   monthFirstDay: number                // 7 = Sunday, 1 = Monday
   weekFirstDay: number
   displaySize: 'large' | 'medium' | 'small'

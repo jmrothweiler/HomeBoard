@@ -41,6 +41,8 @@ class Prefs(ctx: Context) {
     var photoFit: String get() = str("photoFit") ?: "fill"; set(v) = put("photoFit", v)
     /** Calendar shows a week instead of a month (remembered per device). */
     var calendarWeek: Boolean get() = sp.getBoolean("calendarWeek", false); set(v) = sp.edit().putBoolean("calendarWeek", v).apply()
+    /** Calendar view: "month", "week" or "day" (remembered per device; older versions only saved Week on or off). */
+    var calendarView: String get() = str("calendarView") ?: if (calendarWeek) "week" else "month"; set(v) = put("calendarView", v)
     /** First day of the week (ISO: 1 = Monday … 7 = Sunday) for the month grid and for week views. */
     var monthFirstDay: Int get() = sp.getInt("monthFirstDay", 7); set(v) = sp.edit().putInt("monthFirstDay", v).apply()
     var weekFirstDay: Int get() = sp.getInt("weekFirstDay", 7); set(v) = sp.edit().putInt("weekFirstDay", v).apply()

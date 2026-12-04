@@ -63,6 +63,8 @@ Tip: the wall tablet can use a separate "family" Nextcloud account that everythi
 
 - **Calendar:** switch between **Month** and **Week** at the top. Each device remembers its choice. On the
   tablet the week is a time grid; on a phone it's a day-by-day list.
+  **Day** shows one day on a time grid with each event's times in full (and its location on a tablet or computer,
+  next to a small month for jumping to any day); ‹ › move a day at a time, and tapping a day in Week opens it.
   The month shows event names in each day (a day with one event wraps its name over several lines; tablets and
   computers also show start times), and an event lasting several days is one bar across those days. Tap a day for
   its full list.

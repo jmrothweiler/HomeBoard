@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'preact/hooks'
 import {
-  addEvent, calendarFor, chooseWeekView, deleteEvent, eventColor, setEventColor, monthGridStart, showMonth, showWeek, useApp, writableEventCalendars, mealsCal,
+  addEvent, calendarFor, calendarView, chooseCalendarView, deleteEvent, eventColor, setEventColor, monthGridStart, showDay, showMonth, showWeek, useApp, writableEventCalendars, mealsCal,
 } from '../app'
 import {
   addDays, atStart, atTime, clock, dayName, dayOfMonth, dayShort, firstOfMonth, hhmm, isoDow, monthName, monthShort, shortDate, slotLabel, today, ymd, type LocalDate,
+  startOfWeek,
 } from '../core/dates'
 import { describeRepeat, nth, type Repeat, type RepeatFreq } from '../core/repeat'
 import { overlaps, type CalEvent, type CalendarInfo } from '../core/dav'
@@ -35,19 +36,26 @@ export function CalendarScreen() {
   const [selected, setSelected] = useState(today())
   const [open, setOpen] = useState<CalEvent | null>(null)
   const [adding, setAdding] = useState<LocalDate | null>(null)
-  const week = s.prefs.calendarWeek
+  const view = calendarView()
+  const week = view === 'week'
+  const dayMode = view === 'day'
   const ws = s.weekStart
   const month = s.month
   const meals = mealsCal()?.href
   const visible = (list: CalEvent[]) => list.filter(e => e.calendarHref !== meals || true)
+  const phone = usePhone()
+  const t = today()
 
   const we = addDays(ws, 6)
-  const title = !week ? `${monthName(month)} ${month.slice(0, 4)}`
+  const title = dayMode ? (phone ? `${dayShort(s.day)}, ${monthShort(s.day)} ${dayOfMonth(s.day)}` : `${dayName(s.day)}, ${monthName(s.day)} ${dayOfMonth(s.day)}, ${s.day.slice(0, 4)}`)
+    : !week ? `${monthName(month)} ${month.slice(0, 4)}`
     : ws.slice(0, 7) === we.slice(0, 7) ? `${monthShort(ws)} ${dayOfMonth(ws)} – ${dayOfMonth(we)}, ${we.slice(0, 4)}`
       : `${monthShort(ws)} ${dayOfMonth(ws)} – ${monthShort(we)} ${dayOfMonth(we)}, ${we.slice(0, 4)}`
-
-  const prev = () => (week ? showWeek(addDays(ws, -7)) : showMonth(addMonthsSafe(month, -1)))
-  const next = () => (week ? showWeek(addDays(ws, 7)) : showMonth(addMonthsSafe(month, 1)))
+  const unit = dayMode ? 'day' : week ? 'week' : 'month'
+  const step = (n: number) => (dayMode ? showDay(addDays(s.day, n)) : week ? showWeek(addDays(ws, 7 * n)) : showMonth(addMonthsSafe(month, n)))
+  const prev = () => step(-1)
+  const next = () => step(1)
+  const openDay = (d: LocalDate) => { chooseCalendarView('day'); showDay(d) }
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -63,16 +71,26 @@ export function CalendarScreen() {
     <>
       <div class="page-head">
         <h1>{title}</h1>
-        <Seg value={week} options={[[false, 'Month'], [true, 'Week']]} onChange={on => {
-          chooseWeekView(on)
-          if (on) showWeek(selected); else if (firstOfMonth(ws) !== month) showMonth(ws)
+        <Seg value={view} options={[['month', 'Month'], ['week', 'Week'], ['day', 'Day']]} onChange={v => {
+          // Keep looking at the same part of the calendar when switching.
+          const focus = dayMode ? s.day : week ? (t >= ws && t <= we ? t : ws) : selected
+          chooseCalendarView(v as 'month' | 'week' | 'day')
+          if (v === 'day') showDay(focus)
+          else if (v === 'week') showWeek(focus)
+          else { setSelected(focus); if (firstOfMonth(focus) !== month) showMonth(focus) }
         }} />
-        <Btn onClick={prev} title={week ? 'Previous week' : 'Previous month'}>‹</Btn>
-        <Btn onClick={() => { setSelected(today()); showMonth(today()); showWeek(today()) }}>Today</Btn>
-        <Btn onClick={next} title={week ? 'Next week' : 'Next month'}>›</Btn>
-        <Btn kind="pri" color={C.calendar} onClick={() => setAdding(selected)}>+ Event</Btn>
+        <Btn onClick={prev} title={`Previous ${unit}`}>‹</Btn>
+        <Btn onClick={() => { setSelected(t); showMonth(t); showWeek(t); showDay(t) }}>Today</Btn>
+        <Btn onClick={next} title={`Next ${unit}`}>›</Btn>
+        <Btn kind="pri" color={C.calendar} onClick={() => setAdding(dayMode ? s.day : selected)}>+ Event</Btn>
       </div>
-      {week ? <WeekGrid ws={ws} events={visible(s.weekEvents)} onOpen={setOpen} onAdd={setAdding} />
+      {dayMode ? (
+        phone ? <DayGrid day={s.day} events={visible(s.dayEvents)} wide={false} onOpen={setOpen} onAdd={setAdding} />
+          : <div class="grid2" style={{ '--cols': 'minmax(0, 1fr) 17rem' }}>
+            <DayGrid day={s.day} events={visible(s.dayEvents)} wide onOpen={setOpen} onAdd={setAdding} />
+            <MiniMonth day={s.day} onPick={showDay} />
+          </div>
+      ) : week ? <WeekGrid ws={ws} events={visible(s.weekEvents)} onOpen={setOpen} onAdd={setAdding} onDay={openDay} />
         : (
           <div class="grid2" style={{ '--cols': 'minmax(0, 2.2fr) minmax(16rem, 1fr)' }}>
             <MonthGrid month={month} events={visible(s.monthEvents)} selected={selected} onSelect={d => { setSelected(d); if (firstOfMonth(d) !== month) showMonth(d) }} />
@@ -82,6 +100,92 @@ export function CalendarScreen() {
       {open && <EventDialog e={open} onClose={() => setOpen(null)} />}
       {adding && <AddEventDialog day={adding} onClose={() => setAdding(null)} />}
     </>
+  )
+}
+
+/**
+ * Day view: one day on a time grid (7 AM – 9 PM, stretched if something falls outside), all-day events on top.
+ * Events show their times in full; on a bigger screen their location too. Click empty time to add an event.
+ */
+function DayGrid({ day, events, wide, onOpen, onAdd }: { day: LocalDate; events: CalEvent[]; wide: boolean; onOpen: (e: CalEvent) => void; onAdd: (d: LocalDate) => void }) {
+  const s = useApp()
+  const hourPx = wide ? 56 : 52
+  const evs = events.filter(e => overlaps(e, day))
+  const timed = evs.filter(e => !e.allDay)
+  const allDay = evs.filter(e => e.allDay)
+  const nextDay = addDays(day, 1)
+  const firstHour = Math.min(7, ...timed.filter(e => ymd(e.start) === day).map(e => e.start.getHours()))
+  let lastHour = Math.max(21, ...timed.filter(e => ymd(e.end) === day).map(e => e.end.getHours() + (e.end.getMinutes() > 0 ? 1 : 0)))
+  if (timed.some(e => ymd(e.end) >= nextDay && e.end.getTime() > atStart(nextDay).getTime())) lastHour = 24
+  lastHour = Math.min(24, lastHour)
+  const hours = lastHour - firstHour
+  const dayStart = atStart(day).getTime() + firstHour * 3600000
+  const placed = layout(timed, dayStart)
+  const now = new Date()
+  const t = today()
+  return (
+    <div class="wk dayv">
+      <div class="dv-allday">
+        <div class="wk-adlabel">all-day</div>
+        <div class="dv-chips">
+          {allDay.map(e => <div key={e.uid} class="wk-chip" style={{ background: evColor(e) }} onClick={() => onOpen(e)}>{e.title}</div>)}
+        </div>
+      </div>
+      <div class="dv-body" style={{ height: hours * hourPx + 'px' }}>
+        <div class="wk-gutter">
+          {Array.from({ length: hours }, (_, i) => <div key={i} class="wk-hourlabel" style={{ top: i * hourPx - 8 + 'px' }}>{clock(new Date(2000, 0, 1, firstHour + i)).replace(':00', '')}</div>)}
+        </div>
+        <div class={day === t ? 'wk-col today' : 'wk-col'} onClick={() => onAdd(day)} title="Add an event">
+          {Array.from({ length: hours }, (_, h) => <div key={h} class="wk-line" style={{ top: h * hourPx + 'px' }} />)}
+          {placed.filter(x => x.top < hours * 60).map(({ e, top, height, col, cols }) => {
+            const h = Math.max(24, Math.min(height, hours * 60 - top) * hourPx / 60 - 2)
+            const times = `${clock(e.start)} – ${clock(e.end)}`
+            const oneLine = h < 40
+            return (
+              <div key={e.uid} class="wk-blk dv-blk" onClick={ev => { ev.stopPropagation(); onOpen(e) }} title={e.title}
+                style={{ background: evColor(e), opacity: e.end < now ? 0.55 : 1, top: top * hourPx / 60 + 'px', height: h + 'px',
+                  left: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)` }}>
+                <b style={{ WebkitLineClamp: h < 60 ? 1 : 2 }}>{oneLine ? `${e.title}  ·  ${clock(e.start)}` : e.title}</b>
+                {!oneLine && <span>{wide && e.location ? `${times} · ${e.location}` : times}</span>}
+              </div>
+            )
+          })}
+          {day === t && s.now.getHours() >= firstHour && s.now.getHours() < lastHour && <>
+            <div class="wk-now" style={{ top: ((s.now.getHours() - firstHour) * 60 + s.now.getMinutes()) * hourPx / 60 - 1 + 'px' }} />
+            <div class="wk-nowdot" style={{ top: ((s.now.getHours() - firstHour) * 60 + s.now.getMinutes()) * hourPx / 60 - 5 + 'px' }} />
+          </>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** A small month beside the Day view on bigger screens: click a day to go to it. */
+function MiniMonth({ day, onPick }: { day: LocalDate; onPick: (d: LocalDate) => void }) {
+  const s = useApp()
+  const [shown, setShown] = useState(firstOfMonth(day))
+  useEffect(() => setShown(firstOfMonth(day)), [day])
+  const first = s.prefs.monthFirstDay % 7
+  const start = startOfWeek(shown, s.prefs.monthFirstDay)
+  const len = new Date(+shown.slice(0, 4), +shown.slice(5, 7), 0).getDate()
+  const lead = Math.round((atStart(shown).getTime() - atStart(start).getTime()) / 86400000)
+  const t = today()
+  return (
+    <div class="sec minimonth">
+      <div class="hrow" style={{ alignItems: 'center' }}>
+        <b class="grow">{monthName(shown)} {shown.slice(0, 4)}</b>
+        <button class="mm-nav" aria-label="Previous month" onClick={() => setShown(addMonthsSafe(shown, -1))}>‹</button>
+        <button class="mm-nav" aria-label="Next month" onClick={() => setShown(addMonthsSafe(shown, 1))}>›</button>
+      </div>
+      <div class="mm-grid">
+        {Array.from({ length: 7 }, (_, i) => <span key={'d' + i} class="mm-dow">{DOW[(first + i) % 7].slice(0, 1)}</span>)}
+        {Array.from({ length: lead }, (_, i) => <span key={'b' + i} />)}
+        {Array.from({ length: len }, (_, i) => {
+          const d = addDays(shown, i)
+          return <button key={d} class={`mm-day${d === day ? ' on' : ''}${d === t ? ' today' : ''}`} onClick={() => onPick(d)}>{i + 1}</button>
+        })}
+      </div>
+    </div>
   )
 }
 
@@ -171,7 +275,7 @@ function usePhone() {
 }
 
 /** The week: a day-by-day list on a phone, a time grid on bigger screens. Same as the Android app. */
-function WeekGrid(p: { ws: LocalDate; events: CalEvent[]; onOpen: (e: CalEvent) => void; onAdd: (d: LocalDate) => void }) {
+function WeekGrid(p: { ws: LocalDate; events: CalEvent[]; onOpen: (e: CalEvent) => void; onAdd: (d: LocalDate) => void; onDay: (d: LocalDate) => void }) {
   return usePhone() ? <WeekAgenda {...p} /> : <WeekTimeGrid {...p} />
 }
 
@@ -200,7 +304,7 @@ function WeekAgenda({ ws, events, onOpen, onAdd }: { ws: LocalDate; events: CalE
 const HOUR_PX = 44
 
 /** Seven columns on a time grid (7 AM – 9 PM, stretched if something falls outside), all-day events in a strip on top. */
-function WeekTimeGrid({ ws, events, onOpen, onAdd }: { ws: LocalDate; events: CalEvent[]; onOpen: (e: CalEvent) => void; onAdd: (d: LocalDate) => void }) {
+function WeekTimeGrid({ ws, events, onOpen, onAdd, onDay }: { ws: LocalDate; events: CalEvent[]; onOpen: (e: CalEvent) => void; onAdd: (d: LocalDate) => void; onDay: (d: LocalDate) => void }) {
   const s = useApp()
   const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i))
   const t = today()
@@ -217,7 +321,7 @@ function WeekTimeGrid({ ws, events, onOpen, onAdd }: { ws: LocalDate; events: Ca
       <div class="wk-row">
         <div />
         {days.map(d => (
-          <div key={d} class="wk-head" onClick={() => onAdd(d)} title="Add an event">
+          <div key={d} class="wk-head" onClick={() => onDay(d)} title="Open this day">
             <span>{dayShort(d).toUpperCase()}</span><b class={d === t ? 'today' : ''}>{dayOfMonth(d)}</b>
           </div>
         ))}

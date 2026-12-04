@@ -39,7 +39,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     var todayEvents by mutableStateOf<List<CalEvent>>(emptyList())
     var month by mutableStateOf(YearMonth.now())
     var monthEvents by mutableStateOf<List<CalEvent>>(emptyList())
-    var weekView by mutableStateOf(Repo.prefs.calendarWeek)
+    /** "month", "week" or "day". */
+    var calendarView by mutableStateOf(Repo.prefs.calendarView)
+    val weekView get() = calendarView == "week"
+    var day by mutableStateOf(LocalDate.now())
+    var dayEvents by mutableStateOf<List<CalEvent>>(emptyList())
     var weekStart by mutableStateOf(weekStartOf(LocalDate.now()))
     var weekEvents by mutableStateOf<List<CalEvent>>(emptyList())
     var todos by mutableStateOf<List<TaskItem>>(emptyList())
@@ -145,6 +149,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val start = monthGridStart(month)
         monthEvents = loadEvents(start, start.plusDays(42))
         weekEvents = loadEvents(weekStart, weekStart.plusDays(7))
+        dayEvents = loadEvents(day, day.plusDays(1))
+    }
+
+    fun showDay(d: LocalDate) {
+        day = d
+        viewModelScope.launch {
+            try { dayEvents = loadEvents(d, d.plusDays(1)) } catch (e: Exception) { message = e.message }
+        }
     }
 
     fun showWeek(start: LocalDate) {
@@ -154,9 +166,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun chooseWeekView(on: Boolean) {
-        weekView = on
-        Repo.prefs.calendarWeek = on
+    fun chooseCalendarView(v: String) {
+        calendarView = v
+        Repo.prefs.calendarView = v
     }
 
     fun showMonth(m: YearMonth) {
@@ -498,7 +510,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun signOut() {
         Repo.signOut()
         signedIn = false
-        calendars = emptyList(); todayEvents = emptyList(); monthEvents = emptyList(); weekEvents = emptyList()
+        calendars = emptyList(); todayEvents = emptyList(); monthEvents = emptyList(); weekEvents = emptyList(); dayEvents = emptyList()
         todos = emptyList(); groceries = emptyList(); house = House()
         MedCheck.runInBackground(getApplication<Application>())
     }

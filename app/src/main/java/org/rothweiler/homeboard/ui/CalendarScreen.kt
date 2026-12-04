@@ -84,38 +84,65 @@ fun CalendarScreen(vm: HomeViewModel, wide: Boolean, openEvent: (CalEvent) -> Un
         }
     }
 
-    val week = vm.weekView
+    val view = vm.calendarView
+    val week = view == "week"
+    val dayMode = view == "day"
     val ws = vm.weekStart
-    val title = if (!week) fmtDate(month.atDay(1), "MMMM yyyy") else {
-        val we = ws.plusDays(6)
-        if (ws.month == we.month) "${fmtDate(ws, "MMM d")} – ${we.dayOfMonth}, ${we.year}" else "${fmtDate(ws, "MMM d")} – ${fmtDate(we, "MMM d, yyyy")}"
+    val title = when {
+        dayMode -> fmtDate(vm.day, if (wide) "EEEE, MMMM d, yyyy" else "EEE, MMM d")
+        !week -> fmtDate(month.atDay(1), "MMMM yyyy")
+        else -> {
+            val we = ws.plusDays(6)
+            if (ws.month == we.month) "${fmtDate(ws, "MMM d")} – ${we.dayOfMonth}, ${we.year}" else "${fmtDate(ws, "MMM d")} – ${fmtDate(we, "MMM d, yyyy")}"
+        }
     }
     val navBtn = Modifier.heightIn(min = 52.dp)
+    fun step(n: Long) = when {
+        dayMode -> vm.showDay(vm.day.plusDays(n))
+        week -> vm.showWeek(ws.plusDays(7 * n))
+        else -> vm.showMonth(month.plusMonths(n))
+    }
+    val unit = when { dayMode -> "day"; week -> "week"; else -> "month" }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         androidx.compose.foundation.layout.FlowRow(
             verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f).align(Alignment.CenterVertically).widthIn(min = 200.dp))
-            ViewToggle(week) { on ->
-                vm.chooseWeekView(on)
+            ViewToggle(view) { v ->
                 // Keep looking at the same part of the calendar when switching.
-                if (on) vm.showWeek(selected) else { if (YearMonth.from(ws) != month) vm.showMonth(YearMonth.from(ws)) }
+                val focus = when (view) {
+                    "day" -> vm.day
+                    "week" -> if (today >= ws && today < ws.plusDays(7)) today else ws
+                    else -> selected
+                }
+                vm.chooseCalendarView(v)
+                when (v) {
+                    "day" -> vm.showDay(focus)
+                    "week" -> vm.showWeek(focus)
+                    else -> { selected = focus; if (YearMonth.from(focus) != month) vm.showMonth(YearMonth.from(focus)) }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = { if (week) vm.showWeek(ws.minusDays(7)) else vm.showMonth(month.minusMonths(1)) }, shape = RoundedCornerShape(14.dp), modifier = navBtn) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, if (week) "Previous week" else "Previous month", tint = HB.text)
+                OutlinedButton(onClick = { step(-1) }, shape = RoundedCornerShape(14.dp), modifier = navBtn) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous $unit", tint = HB.text)
                 }
-                OutlinedButton(onClick = { selected = today; vm.showMonth(YearMonth.now()); vm.showWeek(today) }, shape = RoundedCornerShape(14.dp), modifier = navBtn) {
+                OutlinedButton(onClick = { selected = today; vm.showMonth(YearMonth.now()); vm.showWeek(today); vm.showDay(today) }, shape = RoundedCornerShape(14.dp), modifier = navBtn) {
                     Text("Today", color = HB.text)
                 }
-                OutlinedButton(onClick = { if (week) vm.showWeek(ws.plusDays(7)) else vm.showMonth(month.plusMonths(1)) }, shape = RoundedCornerShape(14.dp), modifier = navBtn) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, if (week) "Next week" else "Next month", tint = HB.text)
+                OutlinedButton(onClick = { step(1) }, shape = RoundedCornerShape(14.dp), modifier = navBtn) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next $unit", tint = HB.text)
                 }
             }
         }
+        val openDay: (LocalDate) -> Unit = { d -> vm.chooseCalendarView("day"); vm.showDay(d) }
         when {
-            week && wide -> WeekGrid(vm, ws, openEvent, addEvent)
+            dayMode && wide -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(Modifier.weight(1f)) { DayGrid(vm, vm.day, true, openEvent, addEvent) }
+                Box(Modifier.width(280.dp)) { MiniMonth(vm.day, today) { vm.showDay(it) } }
+            }
+            dayMode -> DayGrid(vm, vm.day, false, openEvent, addEvent)
+            week && wide -> WeekGrid(vm, ws, openEvent, addEvent, openDay)
             week -> WeekAgenda(vm, ws, openEvent, addEvent)
             wide -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Box(Modifier.weight(1.7f)) { grid() }
@@ -126,12 +153,12 @@ fun CalendarScreen(vm: HomeViewModel, wide: Boolean, openEvent: (CalEvent) -> Un
     }
 }
 
-/** Month / Week switch. */
+/** Month / Week / Day switch. */
 @Composable
-private fun ViewToggle(week: Boolean, onChange: (Boolean) -> Unit) {
+private fun ViewToggle(view: String, onChange: (String) -> Unit) {
     Row(Modifier.clip(RoundedCornerShape(14.dp)).background(HB.panel2).padding(4.dp)) {
-        listOf(false to "Month", true to "Week").forEach { (w, label) ->
-            val on = w == week
+        listOf("month" to "Month", "week" to "Week", "day" to "Day").forEach { (w, label) ->
+            val on = w == view
             Box(
                 Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
                     .background(if (on) HB.calendar else Color.Transparent)
@@ -147,7 +174,7 @@ private const val HOUR_DP = 44
 
 /** Tablet week view: seven columns on a time grid, all-day events in a strip on top. */
 @Composable
-private fun WeekGrid(vm: HomeViewModel, ws: LocalDate, openEvent: (CalEvent) -> Unit, addEvent: (LocalDate) -> Unit) {
+private fun WeekGrid(vm: HomeViewModel, ws: LocalDate, openEvent: (CalEvent) -> Unit, addEvent: (LocalDate) -> Unit, openDay: (LocalDate) -> Unit) {
     val days = (0L..6L).map { ws.plusDays(it) }
     val today = LocalDate.now()
     val evs = vm.weekEvents
@@ -165,7 +192,7 @@ private fun WeekGrid(vm: HomeViewModel, ws: LocalDate, openEvent: (CalEvent) -> 
         Row {
             Spacer(Modifier.width(52.dp))
             days.forEach { d ->
-                Column(Modifier.weight(1f).clickable { addEvent(d) }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).clickable { openDay(d) }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(fmtDate(d, "EEE").uppercase(), color = HB.muted, fontSize = 13.sp, letterSpacing = 1.sp)
                     Box(Modifier.padding(top = 4.dp).size(36.dp).clip(CircleShape).background(if (d == today) HB.accent else Color.Transparent),
                         contentAlignment = Alignment.Center) {
@@ -244,6 +271,129 @@ private fun WeekGrid(vm: HomeViewModel, ws: LocalDate, openEvent: (CalEvent) -> 
                         val y = ((now.hour - firstHour) * 60 + now.minute) * HOUR_DP / 60f
                         Box(Modifier.offset(y = (y - 1).dp).fillMaxWidth().height(2.dp).background(HB.bad))
                         Box(Modifier.offset(x = (-4).dp, y = (y - 5).dp).size(10.dp).clip(CircleShape).background(HB.bad))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Day view: one day on a time grid (7 AM – 9 PM, stretched if something falls outside), all-day events on top.
+ * Events show their times in full; on a big screen ([wide]) their location too. Tap empty time to add an event.
+ */
+@Composable
+private fun DayGrid(vm: HomeViewModel, d: LocalDate, wide: Boolean, openEvent: (CalEvent) -> Unit, addEvent: (LocalDate) -> Unit) {
+    val hourDp = if (wide) 56 else 52
+    val evs = vm.dayEvents.filter { it.overlaps(d) }
+    val timed = evs.filter { !it.allDay }.sortedBy { it.start }
+    val allDay = evs.filter { it.allDay }
+    val firstHour = minOf(7, timed.filter { it.start.toLocalDate() == d }.minOfOrNull { it.start.hour } ?: 7)
+    val lastHour = maxOf(21, timed.filter { it.end.toLocalDate() == d }.maxOfOrNull { if (it.end.minute > 0) it.end.hour + 1 else it.end.hour } ?: 21)
+        .let { if (timed.any { it.end.toLocalDate() > d }) 24 else it }.coerceAtMost(24)
+    val hours = lastHour - firstHour
+    val today = LocalDate.now()
+    val shape = RoundedCornerShape(16.dp)
+    val gutter = if (wide) 60.dp else 52.dp
+    Column(Modifier.fillMaxWidth().clip(shape).background(HB.panel).border(1.dp, HB.line, shape).padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 12.dp)) {
+        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+            Text("all-day", color = HB.muted, fontSize = 12.sp, modifier = Modifier.width(gutter).padding(top = 6.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (allDay.isEmpty()) Spacer(Modifier.height(26.dp))
+                allDay.forEach { e ->
+                    Text(e.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(hexColor(vm.eventColor(e), HB.calendar))
+                            .clickable { openEvent(e) }.padding(horizontal = 10.dp, vertical = 5.dp))
+                }
+            }
+        }
+        Divider()
+        Row(Modifier.padding(top = 10.dp).height((hours * hourDp).dp)) {
+            Box(Modifier.width(gutter).fillMaxHeight()) {
+                for (h in firstHour until lastHour) {
+                    Text(fmtTime(LocalTime.of(h, 0)).replace(":00", ""), color = HB.muted, fontSize = 12.sp,
+                        modifier = Modifier.offset(y = ((h - firstHour) * hourDp - 8).dp))
+                }
+            }
+            androidx.compose.foundation.layout.BoxWithConstraints(
+                Modifier.weight(1f).fillMaxHeight().background(if (d == today) HB.accent.copy(alpha = 0.04f) else Color.Transparent)
+                    .clickable { addEvent(d) }
+            ) {
+                val colW = maxWidth
+                for (h in 0 until hours) Box(Modifier.offset(y = (h * hourDp).dp).fillMaxWidth().height(1.dp).background(HB.line))
+                // Overlapping events side by side.
+                val laneEnds = mutableListOf<java.time.LocalDateTime>()
+                val lanes = timed.map { e ->
+                    val i = laneEnds.indexOfFirst { it <= e.start }
+                    if (i >= 0) { laneEnds[i] = e.end; i } else { laneEnds.add(e.end); laneEnds.size - 1 }
+                }
+                val laneCount = maxOf(1, laneEnds.size)
+                timed.forEachIndexed { idx, e ->
+                    val s = maxOf(e.start, d.atTime(firstHour, 0))
+                    val en = minOf(e.end, if (lastHour >= 24) d.plusDays(1).atStartOfDay() else d.atTime(lastHour, 0))
+                    val top = java.time.Duration.between(d.atTime(firstHour, 0), s).toMinutes() * hourDp / 60f
+                    val height = maxOf(24f, java.time.Duration.between(s, en).toMinutes() * hourDp / 60f - 2f)
+                    val past = e.end < java.time.LocalDateTime.now()
+                    val c = hexColor(vm.eventColor(e), HB.calendar)
+                    val times = fmtTime(e.start.toLocalTime()) + " – " + fmtTime(e.end.toLocalTime())
+                    val detail = if (wide && e.location != null) "$times · ${e.location}" else times
+                    Column(
+                        Modifier.offset(x = colW / laneCount * lanes[idx], y = top.dp)
+                            .width(colW / laneCount).height(height.dp).padding(horizontal = 2.dp)
+                            .clip(RoundedCornerShape(8.dp)).background(if (past) c.copy(alpha = 0.55f) else c)
+                            .clickable { openEvent(e) }.padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        val oneLine = height < 40f
+                        Text(if (oneLine) "${e.title}  ·  ${fmtTime(e.start.toLocalTime())}" else e.title, color = Color.White, fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = if (height < 60f) 1 else 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
+                        if (!oneLine) Text(detail, color = Color.White.copy(alpha = 0.92f), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                val now = vm.now
+                if (d == today && now.hour in firstHour until lastHour) {
+                    val y = ((now.hour - firstHour) * 60 + now.minute) * hourDp / 60f
+                    Box(Modifier.offset(y = (y - 1).dp).fillMaxWidth().height(2.dp).background(HB.bad))
+                    Box(Modifier.offset(x = (-4).dp, y = (y - 5).dp).size(10.dp).clip(CircleShape).background(HB.bad))
+                }
+            }
+        }
+    }
+}
+
+/** A small month beside the Day view on big screens: tap a day to go to it. */
+@Composable
+private fun MiniMonth(day: LocalDate, today: LocalDate, onPick: (LocalDate) -> Unit) {
+    var shown by remember(day) { mutableStateOf(YearMonth.from(day)) }
+    val firstDay = org.rothweiler.homeboard.data.Repo.prefs.monthFirstDay
+    val lead = (shown.atDay(1).dayOfWeek.value - firstDay + 7) % 7
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(HB.panel).border(1.dp, HB.line, shape).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(fmtDate(shown.atDay(1), "MMMM yyyy"), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month", tint = HB.muted,
+                modifier = Modifier.clip(CircleShape).clickable { shown = shown.minusMonths(1) }.padding(6.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month", tint = HB.muted,
+                modifier = Modifier.clip(CircleShape).clickable { shown = shown.plusMonths(1) }.padding(6.dp))
+        }
+        Row(Modifier.padding(top = 6.dp)) {
+            (0..6).forEach { Text(DOW[(firstDay % 7 + it) % 7].take(1), color = HB.muted, fontSize = 12.sp, modifier = Modifier.weight(1f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+        }
+        val cells = lead + shown.lengthOfMonth()
+        for (w in 0 until (cells + 6) / 7) {
+            Row {
+                for (c in 0 until 7) {
+                    val n = w * 7 + c - lead + 1
+                    Box(Modifier.weight(1f).height(36.dp), contentAlignment = Alignment.Center) {
+                        if (n in 1..shown.lengthOfMonth()) {
+                            val d = shown.atDay(n)
+                            val on = d == day
+                            Box(Modifier.size(32.dp).clip(CircleShape).background(if (on) HB.accent else Color.Transparent).clickable { onPick(d) },
+                                contentAlignment = Alignment.Center) {
+                                Text("$n", fontSize = 14.sp, color = if (on) Color.White else if (d == today) HB.accent else HB.text,
+                                    fontWeight = if (on || d == today) FontWeight.Bold else FontWeight.Normal)
+                            }
+                        }
                     }
                 }
             }

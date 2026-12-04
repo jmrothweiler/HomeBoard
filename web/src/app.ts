@@ -40,6 +40,8 @@ export interface State {
   monthEvents: CalEvent[]
   weekStart: LocalDate
   weekEvents: CalEvent[]
+  day: LocalDate
+  dayEvents: CalEvent[]
   todos: TaskItem[]
   groceries: TaskItem[]
   house: House
@@ -78,7 +80,7 @@ const prefs0 = loadPrefs()
 export const state: State = {
   ready: false, signedIn: false, login: null, nextcloud: '', screen: 'today',
   calendars: [], todayEvents: [], month: firstOfMonth(today()), monthEvents: [],
-  weekStart: startOfWeek(today(), prefs0.weekFirstDay), weekEvents: [],
+  weekStart: startOfWeek(today(), prefs0.weekFirstDay), weekEvents: [], day: today(), dayEvents: [],
   todos: [], groceries: [], house: emptyHouse(), houseLoaded: false, now: new Date(), loading: false, lastSync: null,
   problem: null, message: null, prefs: prefs0, loginBusy: null, loginError: null, loginUrl: null,
   recipes: [], recipesLoaded: false, cookbookProblem: null, recipeCache: {},
@@ -190,7 +192,7 @@ export function cancelLogin() { clearInterval(loginTimer); set({ loginBusy: null
 
 export async function signOut() {
   try { await logout() } catch { /* ignore */ }
-  set({ signedIn: false, calendars: [], todayEvents: [], monthEvents: [], weekEvents: [], todos: [], groceries: [],
+  set({ signedIn: false, calendars: [], todayEvents: [], monthEvents: [], weekEvents: [], dayEvents: [], todos: [], groceries: [],
     house: emptyHouse(), houseLoaded: false, boards: {}, recipes: [], recipesLoaded: false, mealEvents: [], todayDinners: [] })
 }
 
@@ -243,8 +245,9 @@ export function weekStartOf(d: LocalDate) { return startOfWeek(d, state.prefs.we
 
 async function loadMonth() {
   const s = monthGridStart(state.month)
-  const [m, w] = await Promise.all([loadEvents(s, addDays(s, 42)), loadEvents(state.weekStart, addDays(state.weekStart, 7))])
-  set({ monthEvents: m, weekEvents: w })
+  const [m, w, d] = await Promise.all([loadEvents(s, addDays(s, 42)), loadEvents(state.weekStart, addDays(state.weekStart, 7)),
+    loadEvents(state.day, addDays(state.day, 1))])
+  set({ monthEvents: m, weekEvents: w, dayEvents: d })
 }
 
 export function showMonth(m: LocalDate) { set({ month: firstOfMonth(m) }); act(null, loadMonth) }
@@ -252,7 +255,13 @@ export function showWeek(d: LocalDate) {
   set({ weekStart: weekStartOf(d) })
   act(null, async () => set({ weekEvents: await loadEvents(state.weekStart, addDays(state.weekStart, 7)) }))
 }
-export function chooseWeekView(on: boolean) { setPrefs({ calendarWeek: on }) }
+export function showDay(d: LocalDate) {
+  set({ day: d })
+  act(null, async () => set({ dayEvents: await loadEvents(d, addDays(d, 1)) }))
+}
+/** The calendar's view on this device: "month", "week" or "day". */
+export const calendarView = () => state.prefs.calendarView ?? (state.prefs.calendarWeek ? 'week' : 'month')
+export function chooseCalendarView(v: 'month' | 'week' | 'day') { setPrefs({ calendarView: v, calendarWeek: v === 'week' }) }
 
 export function setFirstDay(forMonth: boolean, isoDay: number) {
   setPrefs(forMonth ? { monthFirstDay: isoDay } : { weekFirstDay: isoDay })
