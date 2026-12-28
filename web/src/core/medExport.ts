@@ -7,6 +7,8 @@ import { dosesForDay, memberById, type House } from './house'
 export interface MedExportOptions {
   from: LocalDate; to: LocalDate; memberId: string | null
   scheduled: boolean; asNeeded: boolean; skippedAndMissed: boolean
+  /** Newest dose first (true) or oldest first (false, the default). */
+  newestFirst?: boolean
 }
 
 /** One dose. status is "Given", "Skipped" or "Missed"; scheduledFor is "HH:mm" for scheduled doses. */
@@ -47,7 +49,8 @@ export function exportRows(h: House, o: MedExportOptions, now: Date): MedExportR
         status: 'Given', scheduledFor: null, note: d.note, by: d.by })
     }
   }
-  return out.sort((a, b) => a.at.getTime() - b.at.getTime() || a.person.localeCompare(b.person) || a.medicine.localeCompare(b.medicine))
+  out.sort((a, b) => a.at.getTime() - b.at.getTime() || a.person.localeCompare(b.person) || a.medicine.localeCompare(b.medicine))
+  return o.newestFirst ? out.reverse() : out
 }
 
 /** "Leo" / "Everyone" */

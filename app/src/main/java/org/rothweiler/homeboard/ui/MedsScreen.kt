@@ -51,11 +51,12 @@ private fun daysSummary(days: Set<Int>) =
 fun MedsScreen(vm: HomeViewModel, wide: Boolean) {
     var editing by remember { mutableStateOf<Med?>(null) }
     var adding by remember { mutableStateOf(false) }
-    var exporting by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf(false) }
     // As-needed dialogs. The pair's flag just means "open"; the medicine may be null (none chosen / new).
     var giving by remember { mutableStateOf<Pair<PrnMed?, Boolean>?>(null) }
     var editDose by remember { mutableStateOf<PrnDose?>(null) }
     var editPrn by remember { mutableStateOf<Pair<PrnMed?, Boolean>?>(null) }
+    if (history) { MedHistoryScreen(vm, wide) { history = false }; return }
     val doses = vm.dosesToday()
     val now = vm.now
 
@@ -101,7 +102,7 @@ fun MedsScreen(vm: HomeViewModel, wide: Boolean) {
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         val buttons: @Composable () -> Unit = {
-            PlainButton("Export…", color = HB.meds) { exporting = true }
+            PlainButton("History", color = HB.meds) { history = true }
             PlainButton("+ Give an as-needed dose", color = HB.meds) { giving = null to true }
             PrimaryButton("+ Add medication") { adding = true }
         }
@@ -120,7 +121,6 @@ fun MedsScreen(vm: HomeViewModel, wide: Boolean) {
             todayCard(); prn(); prnLog(); schedule()
         }
     }
-    if (exporting) MedExportDialog(vm) { exporting = false }
     giving?.let { (m, _) -> GiveDoseDialog(vm, m, null) { giving = null } }
     editDose?.let { d -> GiveDoseDialog(vm, null, d) { editDose = null } }
     editPrn?.let { (m, _) -> PrnMedDialog(vm, m) { editPrn = null } }

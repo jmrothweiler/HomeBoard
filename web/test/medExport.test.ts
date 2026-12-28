@@ -26,6 +26,7 @@ describe('medications-given export', () => {
     expect(all).not.toContain('9 Vitamin D/Missed')
     expect(all.filter(x => x.includes('Allergy') && x.endsWith('/Missed')).length).toBe(7)
     expect(exportRows(h, { ...o, scheduled: false }, now).length).toBe(1)
+    expect(exportRows(h, { ...o, newestFirst: true }, now).map(r => r.medicine)).toEqual(["Children's Tylenol", 'Allergy drops'])
     expect(exportRows(h, { ...o, from: '2026-10-01' }, now).length).toBe(3)
   })
 

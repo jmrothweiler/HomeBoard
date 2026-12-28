@@ -13,6 +13,8 @@ data class MedExportOptions(
     val scheduled: Boolean = true,
     val asNeeded: Boolean = true,
     val skippedAndMissed: Boolean = false,
+    /** Newest dose first (true) or oldest first (false). */
+    val newestFirst: Boolean = false,
 )
 
 /** One dose in an export. [status] is "Given", "Skipped" or "Missed"; [scheduledFor] is "HH:mm" for scheduled doses. */
@@ -67,7 +69,8 @@ object MedExport {
                 out += MedExportRow(it.at, it.memberId, person(it.memberId), it.name, it.amount, true, "Given", null, it.note, it.by)
             }
         }
-        return out.sortedWith(compareBy({ it.at }, { it.person }, { it.medicine }))
+        val sorted = out.sortedWith(compareBy({ it.at }, { it.person }, { it.medicine }))
+        return if (o.newestFirst) sorted.reversed() else sorted
     }
 
     /** "Leo" / "Everyone" */

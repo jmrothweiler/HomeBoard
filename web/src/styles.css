@@ -541,3 +541,27 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 .mm-day:hover { background: var(--panel2); }
 .mm-day.today { color: var(--accent); font-weight: 800; }
 .mm-day.on { background: var(--accent); color: #fff; font-weight: 800; }
+
+/* Medication history */
+.hist-f { display: flex; flex-wrap: wrap; gap: .4rem 2rem; }
+.hist-f .label { margin-top: .3rem; }
+.hist-f .field { width: auto; }
+.hist-sum { font-size: .9rem; margin: .9rem .2rem .5rem; }
+.hist-hint { font-size: .8rem; color: var(--muted); font-weight: 400; }
+.hist-prn { color: var(--meds); font-weight: 700; font-size: .78rem; }
+.hist-st { font-weight: 700; font-size: .78rem; }
+.hist-st.Skipped { color: var(--warn); }
+.hist-st.Missed { color: var(--bad); }
+.hist-day { font-weight: 700; font-size: .85rem; color: var(--muted); margin: .9rem .2rem .35rem; }
+.hist-card { display: flex; align-items: center; gap: .7rem; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: .65rem .8rem; margin-bottom: .4rem; }
+.hist-t { width: 4.6rem; flex: none; color: var(--muted); font-size: .9rem; }
+.hist-table { padding: .4rem .8rem; overflow-x: auto; }
+.hist-table table { border-collapse: collapse; width: 100%; }
+.hist-table th { text-align: left; font-size: .8rem; color: var(--muted); border-bottom: 2px solid var(--line); padding: .5rem .6rem; }
+.hist-table td { padding: .55rem .6rem; border-bottom: 1px solid var(--line); }
+.hist-table tr.day td { background: var(--panel2); font-weight: 700; }
+.hist-cards { display: none; }
+.hist-back { font-size: 1.6rem; padding: 0 .6rem; }
+.page-head h1.hist-h1 { min-width: 0; }
+.hist-short { display: none; }
+@media (max-width: 640px) { .hist-cards { display: block; } .hist-table { display: none; } .hist-long { display: none; } .hist-short { display: inline; } }

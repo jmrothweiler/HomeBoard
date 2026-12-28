@@ -199,7 +199,7 @@ export function ShoppingScreen() {
 }
 
 /** A button that opens a menu below it; closes on a click outside or Escape. `children` gets a function that closes it. */
-function DropMenu(p: { label: string; button: ComponentChildren; align?: 'left' | 'right'; border?: string; children: (close: () => void) => ComponentChildren }) {
+export function DropMenu(p: { label: string; button: ComponentChildren; align?: 'left' | 'right'; border?: string; children: (close: () => void) => ComponentChildren }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
