@@ -21,7 +21,7 @@ object CoreChecks {
 
     fun runAll(): Int {
         count = 0
-        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport(); medRange(); repeats(); photos(); eventColors(); groceryAgainCheck(); monthLayout()
+        json(); ical(); multistatus(); calendars(); events(); tasks(); houseFile(); doses(); concurrentSave(); fileUrls(); proxyEtags(); chores(); trash(); recipes(); ingredients(); boards(); favicons(); weather(); asNeeded(); medExport(); medRange(); repeats(); photos(); eventColors(); groceryAgainCheck(); monthLayout(); devices()
         return count
     }
 
@@ -357,6 +357,25 @@ END:VCALENDAR
         val back = House.fromJson(h.toJson()).meds.single()
         eq(back.start to back.end, amox.start to amox.end, "dates round trip")
         eq(House.fromJson(House(meds = listOf(amox.copy(start = null, end = null))).toJson()).meds.single().end, null, "ongoing round trip")
+    }
+
+    fun devices() {
+        val now = LocalDateTime.of(2026, 12, 28, 12, 0)
+        fun dev(id: String, v: String, minsAgo: Long, platform: String = "android") =
+            DeviceInfo(id, id, platform, "phone", v, "jon", now.minusMinutes(minsAgo))
+        val d = dev("tab", "1.0.30", 5)
+        eq(Devices.fromJson(Devices.toJson(d)), d, "device round trip")
+        eq(Devices.fromJson("not json"), null, "bad json")
+        check(Devices.versionCmp("1.0.9", "1.0.30") < 0, "1.0.9 older than 1.0.30")
+        eq(Devices.versionCmp("1.0.30 + 2 changes (abc1234)", "1.0.30"), 0, "build between releases")
+        eq(Devices.newest(listOf(dev("a", "1.0.28", 1), dev("b", "1.0.30", 1), dev("c", "", 1))), "1.0.30", "newest")
+        eq(Devices.updateHint(dev("a", "1.0.28", 1, "web"), "1.0.30"), "Reopen to update", "web hint")
+        eq(Devices.updateHint(dev("a", "1.0.30", 1), "1.0.30"), null, "up to date")
+        eq(Devices.visible(listOf(dev("old", "1", 61 * 1440), dev("away", "1", 300), dev("on", "1", 3)), now).map { it.id }, listOf("on", "away"), "visible")
+        eq(Devices.lastSeenText(dev("x", "1", 40), now), "Last seen 40 min ago", "minutes")
+        eq(Devices.lastSeenText(dev("x", "1", 300), now), "Last seen 5 hr ago", "hours")
+        eq(Devices.lastSeenText(dev("x", "1", 1440), now), "Last seen yesterday", "yesterday")
+        eq(Devices.lastSeenText(dev("x", "1", 9 * 1440), now), "Last seen Dec 19", "date")
     }
 
     fun medExport() {

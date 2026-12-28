@@ -32,7 +32,10 @@ const built = new Date().toLocaleDateString('en-US', { month: 'short', day: 'num
 
 export default defineConfig({
   plugins: [preact()],
-  define: { __APP_VERSION__: JSON.stringify(`${appVersion(gitDescribe(), pkg.version)} · built ${built}`) },
+  define: {
+    __APP_VERSION__: JSON.stringify(`${appVersion(gitDescribe(), pkg.version)} · built ${built}`),
+    __APP_RELEASE__: JSON.stringify(appVersion(gitDescribe(), pkg.version)),   // for the Devices card
+  },
   build: { target: 'es2020', sourcemap: false },
   server: {
     // `npm run dev` talks to a locally running HomeBoard server (npm start) for sign-in and Nextcloud.

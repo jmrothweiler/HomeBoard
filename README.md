@@ -21,6 +21,7 @@ reminders (see "iPhone" in the web README).
 | Dinner plan | A Nextcloud calendar (e.g. "Meals"), one event per dinner | Nextcloud Calendar, phone calendars |
 | Recipes | The Nextcloud **Cookbook** app | Cookbook app |
 | Whiteboards | `HomeBoard/boards/*.json` (pictures in `HomeBoard/Board pictures/`) | Nextcloud Files |
+| Device check-ins for Settings → Devices (name, version, account, last seen) | `HomeBoard/devices/*.json`, one per device | Nextcloud Files |
 | People, stores, medications, dose log, as-needed medicines and doses, chores, trash schedule, weather place, tabs, shopping history | `HomeBoard/house.json` in Files | Nextcloud Files |
 
 Nothing is stored only on a device, so a phone can be lost or replaced without losing anything.
@@ -177,6 +178,9 @@ If reminders arrive late: Android Settings → Apps → HomeBoard → Battery �
 
 - The app refreshes from Nextcloud every 45 seconds while it is open, and after every change.
 - In the background, reminders are scheduled for exact times and the schedule is refreshed hourly.
+- Each device checks in every 15 minutes while HomeBoard is open. **Settings → Devices** lists every phone, tablet
+  and browser: online (checked in within 20 minutes) or when it was last seen, and its version, with devices behind
+  the newest flagged. ✕ takes an old one off the list; devices not seen for 60 days drop off by themselves.
 - Repeating events are shown correctly but can only be changed in your calendar app. Events created in
   HomeBoard are single events and can be deleted from HomeBoard.
 

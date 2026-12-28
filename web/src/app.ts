@@ -3,7 +3,7 @@
  * app's HomeViewModel). Screens re-render whenever `set` is called.
  */
 import { useEffect, useState } from 'preact/hooks'
-import { DavClient, TaskItem, hasEvents, overlaps, sortEvents, type CalEvent, type CalendarInfo } from './core/dav'
+import { DavClient, TaskItem, hasEvents, uuid, overlaps, sortEvents, type CalEvent, type CalendarInfo } from './core/dav'
 import { ICal, type ICalComponent } from './core/ical'
 import {
   addDays, addMinutes, atStart, atTime, firstOfMonth, startOfWeek, today, ymd, type LocalDate,
@@ -16,6 +16,7 @@ import {
 import { Cookbook, Ingredients, applyDraft, draftFrom, type Ingredient, type O, type Recipe, type RecipeDraft, type RecipeStub } from './core/cookbook'
 import { emptyBoard, applyOp, newBoardId, drawBoard, BOARD_ASPECT, type Board, type BoardOp } from './core/board'
 import { BoardStore, HouseStore } from './core/stores'
+import { CHECK_IN_MINUTES, deviceFromJson, devicePath, deviceToJson, type DeviceInfo } from './core/devices'
 import { dominantColor } from './core/color'
 import type { Repeat } from './core/repeat'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
@@ -74,6 +75,9 @@ export interface State {
   photos: PhotoFile[]
   photosProblem: string | null
   photosLoading: boolean
+  // devices (Settings)
+  devices: DeviceInfo[] | null
+  devicesProblem: string | null
 }
 
 const prefs0 = loadPrefs()
@@ -87,6 +91,7 @@ export const state: State = {
   mealsWeekStart: startOfWeek(today(), prefs0.weekFirstDay), mealEvents: [], todayDinners: [], boards: {},
   forecast: null, forecastFor: null, forecastAt: null, weatherProblem: null,
   photos: [], photosProblem: null, photosLoading: false,
+  devices: null, devicesProblem: null,
 }
 
 const listeners = new Set<() => void>()
@@ -209,6 +214,7 @@ export async function refresh(force = false) {
     const cals = await dav.listCalendars()
     set({ calendars: cals })
     set({ house: await houseStore().load(), houseLoaded: true })
+    checkIn().catch(() => {})   // the Devices card; never holds up syncing
     if (tabVisible('weather')) loadWeather()
     await loadLists()
     const stale = !eventsLoadedAt || eventsLoadedAt.getTime() + 5 * 60000 < Date.now() || ymd(eventsLoadedAt) !== today()
@@ -989,4 +995,50 @@ export async function loadPhoto(p: PhotoFile, w: number, h: number): Promise<str
     try { await img.decode(); return url } catch { /* try the next */ }
   }
   return null
+}
+
+/* ---------------------------------------------------------------- devices (Settings) */
+
+let checkedInAt = 0
+
+/** What kind of device this browser is on, for the Devices card's icon. */
+function deviceKind(): DeviceInfo['kind'] {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+  if (/iPad|Tablet/i.test(ua) || (/Macintosh/.test(ua) && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1)) return 'tablet'
+  if (/iPhone|Android.*Mobile|Mobile/i.test(ua)) return 'phone'
+  if (/Android/i.test(ua)) return 'tablet'
+  return 'computer'
+}
+
+/** Saves this browser's check-in file (name, version, account, time), at most every 15 minutes. */
+export async function checkIn(force = false) {
+  if (!state.signedIn || (!force && Date.now() - checkedInAt < CHECK_IN_MINUTES * 60000)) return
+  checkedInAt = Date.now()
+  const id = state.prefs.deviceId ?? uuid()
+  if (!state.prefs.deviceId) setPrefs({ deviceId: id })
+  const me: DeviceInfo = { id, name: state.prefs.deviceName, platform: 'web', kind: deviceKind(), version: __APP_RELEASE__,
+    user: await dav.userId(), lastSeen: new Date() }
+  await dav.putFile(devicePath(state.prefs.houseFolder, id), deviceToJson(me), null, false)
+}
+
+/** Reads every device's check-in file for the Devices card. */
+export async function loadDevices() {
+  try {
+    await checkIn(true)
+    const dir = devicePath(state.prefs.houseFolder, 'x').replace(/\/x\.json$/, '')
+    const names = await dav.jsonFiles(dir)
+    const got = await Promise.all(names.map(n => dav.getFile(`${dir}/${n}`).catch(() => null)))
+    const list = got.map(g => (g ? deviceFromJson(g[0]) : null)).filter((d): d is DeviceInfo => !!d)
+    set({ devices: list, devicesProblem: null, now: new Date() })
+  } catch (e) {
+    set({ devicesProblem: (e as Error).message || String(e) })
+  }
+}
+
+/** Takes a device off the list (it comes back if it checks in again). */
+export function removeDevice(d: DeviceInfo) {
+  return act('Removed from the list', async () => {
+    await dav.deleteFile(devicePath(state.prefs.houseFolder, d.id))
+    set({ devices: (state.devices ?? []).filter(x => x.id !== d.id) })
+  })
 }

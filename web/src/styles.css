@@ -581,3 +581,16 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 .undo-link { border: 0; background: none; color: var(--muted); text-decoration: underline; font-size: .85rem; padding: .4rem .5rem; cursor: pointer; }
 .missed-count { background: var(--bad); color: #fff; border-radius: 999px; font-size: .7rem; font-weight: 800; letter-spacing: .5px; padding: .2rem .6rem; margin-right: .3rem; }
 @media (max-width: 640px) { .dose-t { width: 4.4rem; font-size: .92rem; } .row.dose.missed { margin: .25rem -.4rem; padding-left: .4rem; } }
+
+/* Devices card (Settings) */
+.dev-newest { color: var(--muted); font-size: .85rem; font-weight: 600; }
+.dev-ic { width: 2.4rem; height: 2.4rem; border-radius: 10px; background: var(--panel2); display: flex; align-items: center; justify-content: center; font-size: 1.2rem; flex: none; }
+.dev-you { white-space: nowrap; font-size: .68rem; font-weight: 800; color: var(--muted); background: var(--panel2); border-radius: 6px; padding: .1rem .4rem; margin-left: .45rem; vertical-align: .15rem; }
+.dev-dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: var(--faint); margin-right: .35rem; }
+.dev-dot.on { background: var(--good); }
+.dev-v { text-align: right; font-weight: 700; color: var(--good); white-space: nowrap; }
+.dev-v small { display: block; font-size: .75rem; font-weight: 600; }
+.dev-v.old { color: var(--warn); }
+.dev-x { border: 0; background: none; color: var(--faint); font-size: 1.05rem; padding: .3rem .4rem; cursor: pointer; }
+.dev-ft { color: var(--faint); font-size: .8rem; margin-top: .6rem; }
+@media (max-width: 640px) { .dev-ic { display: none; } .row.dev { gap: .6rem; } }

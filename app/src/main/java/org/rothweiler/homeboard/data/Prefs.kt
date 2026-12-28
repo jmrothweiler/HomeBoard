@@ -59,6 +59,8 @@ class Prefs(ctx: Context) {
     var mealsCalendar: String? get() = str("mealsCalendar"); set(v) = put("mealsCalendar", v)
     /** Weather card on the Today screen on this device: "full" (default) or "compact". */
     var weatherCard: String get() = str("weatherCard") ?: "full"; set(v) = put("weatherCard", v)
+    /** This device's id for the Devices card in Settings (made the first time it checks in). */
+    val deviceId: String get() = str("deviceId") ?: java.util.UUID.randomUUID().toString().also { put("deviceId", it) }
     var deviceName: String get() = str("deviceName") ?: (Build.MODEL ?: "Android"); set(v) = put("deviceName", v)
 
     fun signOut() {

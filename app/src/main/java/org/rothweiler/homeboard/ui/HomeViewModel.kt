@@ -53,6 +53,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     var loading by mutableStateOf(false)
     var lastSync by mutableStateOf<LocalDateTime?>(null)
     var problem by mutableStateOf<String?>(null)        // persistent sync problem, shown as a banner
+    /** The Devices card in Settings: null until loaded. */
+    var devices by mutableStateOf<List<org.rothweiler.homeboard.core.DeviceInfo>?>(null)
+    var devicesProblem by mutableStateOf<String?>(null)
+    private var checkedInAt: LocalDateTime? = null
     var message by mutableStateOf<String?>(null)        // one-off snackbar text
     var settingsVersion by mutableStateOf(0)             // bumps when device settings change
     var displaySize by mutableStateOf(prefs.displaySize)
@@ -82,6 +86,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 val cals = Repo.io { Repo.dav.listCalendars() }
                 calendars = cals
                 house = Repo.loadHouse()
+                runCatching { checkIn() }   // the Devices card; never holds up syncing
                 if (tabVisible("weather")) loadWeather()
                 loadLists()
                 val stale = eventsLoadedAt?.let { it.plusMinutes(5) < LocalDateTime.now() || it.toLocalDate() != LocalDate.now() } ?: true
@@ -952,5 +957,47 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val path = "${prefs.houseFolder}/Board pictures/$safe $stamp.png"
         Repo.putBytes(path, png, "image/png")
         message = "Saved to Nextcloud: ${path.substringAfter('/')}"
+    }
+
+    /* ---------------------------------------------------------------- devices (Settings) */
+
+    /** Saves this device's check-in file (name, version, account, time), at most every 15 minutes. */
+    private suspend fun checkIn(force: Boolean = false) {
+        val last = checkedInAt
+        if (!force && last != null && last.plusMinutes(org.rothweiler.homeboard.core.Devices.CHECK_IN_MINUTES) > LocalDateTime.now()) return
+        checkedInAt = LocalDateTime.now()
+        val app = getApplication<Application>()
+        val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: ""
+        val kind = if (app.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
+        val id = prefs.deviceId
+        Repo.io {
+            val me = org.rothweiler.homeboard.core.DeviceInfo(id, prefs.deviceName, "android", kind, version, Repo.dav.userId(), LocalDateTime.now())
+            Repo.dav.putFile(org.rothweiler.homeboard.core.Devices.path(prefs.houseFolder, id), org.rothweiler.homeboard.core.Devices.toJson(me), null, false)
+        }
+    }
+
+    /** Reads every device's check-in file for the Devices card. */
+    fun loadDevices() {
+        viewModelScope.launch {
+            try {
+                checkIn(force = true)
+                val dir = org.rothweiler.homeboard.core.Devices.dir(prefs.houseFolder)
+                devices = Repo.io {
+                    Repo.dav.jsonFiles(dir).mapNotNull { n ->
+                        runCatching { Repo.dav.getFile("$dir/$n") }.getOrNull()?.let { org.rothweiler.homeboard.core.Devices.fromJson(it.first) }
+                    }
+                }
+                devicesProblem = null
+                now = LocalDateTime.now()
+            } catch (e: Exception) {
+                devicesProblem = e.message ?: e.toString()
+            }
+        }
+    }
+
+    /** Takes a device off the list (it comes back if it checks in again). */
+    fun removeDevice(d: org.rothweiler.homeboard.core.DeviceInfo) = act("Removed from the list") {
+        Repo.io { Repo.dav.deleteFile(org.rothweiler.homeboard.core.Devices.path(prefs.houseFolder, d.id)) }
+        devices = devices?.filter { it.id != d.id }
     }
 }

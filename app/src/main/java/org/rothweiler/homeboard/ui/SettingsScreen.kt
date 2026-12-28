@@ -6,6 +6,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import kotlinx.coroutines.launch
@@ -259,9 +261,9 @@ fun SettingsScreen(vm: HomeViewModel, wide: Boolean, onWallModeChanged: () -> Un
         ScreenTitle("Settings")
         if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { household(); tabs(); device(); if (prefs.wallMode) PhotoSaverSettings(vm) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { weather(); trash(); calendars(); lists(); account() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { weather(); trash(); calendars(); lists(); account(); DevicesCard(vm, wide) }
         } else {
-            household(); tabs(); weather(); trash(); device(); if (prefs.wallMode) PhotoSaverSettings(vm); calendars(); lists(); account()
+            household(); tabs(); weather(); trash(); device(); if (prefs.wallMode) PhotoSaverSettings(vm); calendars(); lists(); account(); DevicesCard(vm, wide)
         }
     }
 
@@ -415,5 +417,64 @@ private fun WeatherSettings(vm: HomeViewModel) {
                 ChipButton(l, on = vm.weatherCard == k, color = HB.weather) { vm.chooseWeatherCard(k) }
             }
         }
+    }
+}
+
+/** Every copy of HomeBoard that has checked in: online or when last seen, and its version. Matches the web app. */
+@Composable
+private fun DevicesCard(vm: HomeViewModel, wide: Boolean) {
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) { vm.loadDevices(); kotlinx.coroutines.delay(60_000) }
+    }
+    var confirm by remember { mutableStateOf<org.rothweiler.homeboard.core.DeviceInfo?>(null) }
+    val D = org.rothweiler.homeboard.core.Devices
+    val list = D.visible(vm.devices ?: emptyList(), vm.now)
+    val newest = D.newest(list)
+    val myId = Repo.prefs.deviceId
+    Section("Devices", tint = HB.settings, action = {
+        newest?.let { Text("Newest: ${D.short(it)}", color = HB.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+    }) {
+        if (vm.devices == null && vm.devicesProblem == null) Text("Loading…", color = HB.muted)
+        vm.devicesProblem?.let { Text(it, color = HB.bad) }
+        list.forEachIndexed { i, d ->
+            if (i > 0) Divider()
+            val hint = D.updateHint(d, newest)
+            val me = d.id == myId
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (wide) Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(HB.panel2), contentAlignment = Alignment.Center) {
+                    Text(when (d.kind) { "tablet" -> "🖥️"; "computer" -> "💻"; else -> "📱" }, fontSize = 20.sp)
+                }
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(d.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (me) Text("THIS DEVICE", color = HB.muted, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(HB.panel2).padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Dot(if (D.online(d, vm.now)) HB.good else HB.faint, 9)
+                        Text("  " + listOf(D.lastSeenText(d, vm.now), if (d.platform == "android") "Android" else "Web app", d.user)
+                            .filter { it.isNotEmpty() }.joinToString(" · "), color = HB.muted, fontSize = 14.sp)
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(D.short(d.version), color = if (hint != null) HB.warn else HB.good, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(hint ?: "Up to date", color = if (hint != null) HB.warn else HB.good, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+                if (!me) TextButton(onClick = { confirm = d }) { Text("✕", color = HB.faint, fontSize = 18.sp) }
+            }
+        }
+        Text("Online = checked in within the last 20 minutes. Names come from each device's Settings. Devices not seen for 60 days drop off.",
+            color = HB.faint, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+    }
+    confirm?.let { d ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("Remove ${d.name}?") },
+            text = { Text("It's only taken off this list. If it opens HomeBoard again, it comes back.") },
+            confirmButton = { TextButton(onClick = { confirm = null; vm.removeDevice(d) }) { Text("Remove", color = HB.bad) } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+        )
     }
 }

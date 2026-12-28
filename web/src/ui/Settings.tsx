@@ -1,7 +1,8 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
+import { isOnline, lastSeenText, newestVersion, shortVersion, updateHint, visibleDevices, type DeviceInfo } from '../core/devices'
 import {
   changeFolder, chooseList, clearList, deleteMember, isCalendarVisible, listCal, listsShared, saveMember, saveTrash, setCalendarVisible,
-  pushSupport, sendTestPush, setCalendarColor, setFirstDay, setPrefs, setPush, updatePushPlan, setTabVisible, signOut, weatherPlace, searchPlaces, setWeatherPlace, tabVisible, thisWeeksRegularPickup, toggleDelay, useApp, chooseMealsCalendar, mealsCal,
+  pushSupport, sendTestPush, setCalendarColor, setFirstDay, setPrefs, setPush, updatePushPlan, setTabVisible, signOut, weatherPlace, searchPlaces, setWeatherPlace, tabVisible, thisWeeksRegularPickup, toggleDelay, useApp, loadDevices, removeDevice, chooseMealsCalendar, mealsCal,
 } from '../app'
 import { addDays, clock, dayName, isoDow, monthShort, dayOfMonth, today, type LocalDate } from '../core/dates'
 import { hasEvents, hasTasks } from '../core/dav'
@@ -230,6 +231,8 @@ export function SettingsScreen() {
             </div>
             <div style={{ color: 'var(--faint)', fontSize: '.8rem', marginTop: '.7rem' }}>HomeBoard for the web · {__APP_VERSION__}</div>
           </Section>
+
+          <DevicesCard />
         </div>
       </div>
       {member && <MemberDialog m={member === 'new' ? null : member} onClose={() => setMember(null)} />}
@@ -322,6 +325,41 @@ function WeatherSettings() {
         <div class="grow">Weather card on Today<small>Saved in this browser.</small></div>
         <Seg value={s.prefs.weatherCard} options={[['full', 'Full'], ['compact', 'Compact']]} onChange={v => setPrefs({ weatherCard: v })} />
       </div>
+    </Section>
+  )
+}
+
+const KIND_ICON: Record<DeviceInfo['kind'], string> = { phone: '📱', tablet: '🖥️', computer: '💻' }
+
+/** Every copy of HomeBoard that has checked in: online or when last seen, and its version. */
+function DevicesCard() {
+  const s = useApp()
+  const [confirm, setConfirm] = useState<DeviceInfo | null>(null)
+  useEffect(() => { loadDevices(); const t = setInterval(loadDevices, 60000); return () => clearInterval(t) }, [])
+  const list = visibleDevices(s.devices ?? [], s.now)
+  const newest = newestVersion(list)
+  return (
+    <Section title="Devices" color={C.settings} action={newest && <span class="dev-newest">Newest: {shortVersion(newest)}</span>}>
+      {s.devices == null && !s.devicesProblem && <div style={{ color: 'var(--muted)' }}>Loading…</div>}
+      {s.devicesProblem && <div style={{ color: 'var(--bad)' }}>{s.devicesProblem}</div>}
+      {list.map(d => {
+        const hint = updateHint(d, newest)
+        const me = d.id === s.prefs.deviceId
+        return (
+          <div class="row dev" key={d.id}>
+            <span class="dev-ic" aria-hidden="true">{KIND_ICON[d.kind]}</span>
+            <div class="grow">
+              <div class="t">{d.name}{me && <span class="dev-you">THIS DEVICE</span>}</div>
+              <div class="s"><span><span class={isOnline(d, s.now) ? 'dev-dot on' : 'dev-dot'} />{lastSeenText(d, s.now)} · {d.platform === 'android' ? 'Android' : 'Web app'}{d.user && ` · ${d.user}`}</span></div>
+            </div>
+            <div class={hint ? 'dev-v old' : 'dev-v'}>{shortVersion(d.version)}<small>{hint ?? 'Up to date'}</small></div>
+            {!me && <button class="dev-x" title="Remove from the list" aria-label={`Remove ${d.name} from the list`} onClick={() => setConfirm(d)}>✕</button>}
+          </div>
+        )
+      })}
+      <div class="dev-ft">Online = checked in within the last 20 minutes. Names come from each device's Settings. Devices not seen for 60 days drop off.</div>
+      {confirm && <Confirm title={`Remove ${confirm.name}?`} text="It's only taken off this list. If it opens HomeBoard again, it comes back."
+        ok="Remove" onOk={() => { removeDevice(confirm); setConfirm(null) }} onClose={() => setConfirm(null)} />}
     </Section>
   )
 }

@@ -456,6 +456,17 @@ ${color ? `<ic:calendar-color>${color}</ic:calendar-color>` : ''}
     return true
   }
 
+  /** The names of the .json files in a folder (none if the folder doesn't exist). */
+  async jsonFiles(dir: string): Promise<string[]> {
+    const url = (await this.fileUrl(dir)).replace(/\/+$/, '') + '/'
+    const r = await this.http.execute('PROPFIND', url, { Depth: '1' },
+      '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>', XML)
+    if (r.code === 404) return []
+    this.check(r, `reading ${dir}`, 207)
+    return parseMultistatus(r.body).map(x => decodeURIComponent(x.href.replace(/\/+$/, '').split('/').pop() ?? ''))
+      .filter(n => n.endsWith('.json'))
+  }
+
   async deleteFile(path: string) {
     const r = await this.http.execute('DELETE', await this.fileUrl(path))
     if (r.code !== 404) this.check(r, `deleting ${path}`, 200, 204)

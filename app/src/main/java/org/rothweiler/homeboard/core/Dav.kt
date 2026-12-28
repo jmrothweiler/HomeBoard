@@ -399,6 +399,16 @@ ${if (color != null) "<ic:calendar-color>$color</ic:calendar-color>" else ""}
         return true
     }
 
+    /** The names of the .json files in a folder (none if the folder doesn't exist). */
+    fun jsonFiles(dir: String): List<String> {
+        val r = http.execute("PROPFIND", fileUrl(dir).trimEnd('/') + "/", mapOf("Depth" to "1"),
+            """<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>""", XML)
+        if (r.code == 404) return emptyList()
+        check(r, "reading $dir", 207)
+        return parseMultistatus(r.body).map { URLDecoder.decode(it.href.trimEnd('/').substringAfterLast('/'), "UTF-8") }
+            .filter { it.endsWith(".json") }
+    }
+
     fun deleteFile(path: String) {
         val r = http.execute("DELETE", fileUrl(path))
         if (r.code != 404) check(r, "deleting $path", 200, 204)
