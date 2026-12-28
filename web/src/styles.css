@@ -543,6 +543,9 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 .mm-day.on { background: var(--accent); color: #fff; font-weight: 800; }
 
 /* Medication history */
+.hist-bar { display: flex; flex-wrap: wrap; gap: .5rem; }
+.hist-bar .dd-btn { min-height: 2.6rem; }
+.hist-check { width: 1.2rem; height: 1.2rem; border: 2px solid var(--line); border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: .8rem; flex: none; }
 .hist-f { display: flex; flex-wrap: wrap; gap: .4rem 2rem; }
 .hist-f .label { margin-top: .3rem; }
 .hist-f .field { width: auto; }
@@ -564,4 +567,4 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 .hist-back { font-size: 1.6rem; padding: 0 .6rem; }
 .page-head h1.hist-h1 { min-width: 0; }
 .hist-short { display: none; }
-@media (max-width: 640px) { .hist-cards { display: block; } .hist-table { display: none; } .hist-long { display: none; } .hist-short { display: inline; } }
+@media (max-width: 640px) { .hist-cards { display: block; } .hist-bar { gap: .4rem; } .hist-bar .dd-btn { padding: 0 .65rem; font-size: .92rem; gap: .35rem; } .hist-table { display: none; } .hist-long { display: none; } .hist-short { display: inline; } }

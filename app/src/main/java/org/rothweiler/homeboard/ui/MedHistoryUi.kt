@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,11 +20,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -112,34 +116,32 @@ fun MedHistoryScreen(vm: HomeViewModel, wide: Boolean, onBack: () -> Unit) {
             PrimaryButton("Print", enabled = ok) { printHtml(ctx, title, MedExport.html(vm.house, o, rows, vm.now)) }
         }
 
-        Section("Show", tint = HB.meds) {
-            val chips: @Composable (@Composable () -> Unit) -> Unit = { c ->
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { c() }
+        // One row of compact dropdowns (two on a phone), like the web app.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterMenu(range.label) { close ->
+                HistoryRange.entries.forEach { r -> DropdownMenuItem(text = { Text(r.label, fontWeight = if (r == range) FontWeight.Bold else FontWeight.Normal) },
+                    onClick = { close(); pick(r) }) }
             }
-            FieldLabel("Dates")
-            chips { HistoryRange.entries.forEach { r -> ChipButton(r.label, on = range == r, color = HB.meds) { pick(r) } } }
-            if (range == HistoryRange.CUSTOM) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                DateField("From", from, Modifier.weight(1f)) { d -> if (d != null) from = d }
-                DateField("To", to, Modifier.weight(1f)) { d -> if (d != null) to = d }
+            if (vm.house.members.isNotEmpty()) FilterMenu(MedExport.who(vm.house, o), dot = who?.let { vm.house.member(it)?.color?.let { c -> hexColor(c) } }) { close ->
+                DropdownMenuItem(text = { Text("Everyone", fontWeight = if (who == null) FontWeight.Bold else FontWeight.Normal) },
+                    leadingIcon = { Dot(HB.meds, 10) }, onClick = { close(); who = null })
+                vm.house.members.forEach { m -> DropdownMenuItem(text = { Text(m.name, fontWeight = if (who == m.id) FontWeight.Bold else FontWeight.Normal) },
+                    leadingIcon = { Dot(hexColor(m.color), 10) }, onClick = { close(); who = m.id }) }
             }
-            if (vm.house.members.isNotEmpty()) {
-                FieldLabel("Who")
-                chips {
-                    ChipButton("Everyone", on = who == null, color = HB.meds) { who = null }
-                    vm.house.members.forEach { m -> ChipButton(m.name, on = who == m.id, color = hexColor(m.color)) { who = m.id } }
+            val include = listOfNotNull(if (scheduled) "Scheduled" else null, if (asNeeded) "As needed" else null, if (missed) "Skipped & missed" else null)
+                .joinToString(", ").ifEmpty { "Nothing" }
+            FilterMenu(include) { _ ->
+                // Stays open so more than one can be ticked.
+                listOf(Triple("Scheduled", scheduled) { v: Boolean -> scheduled = v }, Triple("As needed", asNeeded) { v: Boolean -> asNeeded = v },
+                    Triple("Skipped & missed", missed) { v: Boolean -> missed = v }).forEach { (label, on, set) ->
+                    DropdownMenuItem(text = { Text(label) }, leadingIcon = { Checkbox(on, onCheckedChange = null) }, onClick = { set(!on) })
                 }
             }
-            FieldLabel("Include")
-            chips {
-                ChipButton((if (scheduled) "✓ " else "") + "Scheduled", on = scheduled, color = HB.meds) { scheduled = !scheduled }
-                ChipButton((if (asNeeded) "✓ " else "") + "As needed", on = asNeeded, color = HB.meds) { asNeeded = !asNeeded }
-                ChipButton((if (missed) "✓ " else "") + "Skipped & missed", on = missed, color = HB.meds) { missed = !missed }
-            }
-            FieldLabel("Order")
-            chips {
-                ChipButton("Newest first", on = newestFirst, color = HB.meds) { newestFirst = true }
-                ChipButton("Oldest first", on = !newestFirst, color = HB.meds) { newestFirst = false }
-            }
+            FilterButton(if (newestFirst) "↓ Newest" + (if (wide) " first" else "") else "↑ Oldest" + (if (wide) " first" else "")) { newestFirst = !newestFirst }
+        }
+        if (range == HistoryRange.CUSTOM) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DateField("From", from, Modifier.weight(1f)) { d -> if (d != null) from = d }
+            DateField("To", to, Modifier.weight(1f)) { d -> if (d != null) to = d }
         }
 
         Text(when {
@@ -160,6 +162,30 @@ fun MedHistoryScreen(vm: HomeViewModel, wide: Boolean, onBack: () -> Unit) {
             }
         }
         Text("HomeBoard keeps a year of medication history.", color = HB.faint, fontSize = 13.sp)
+    }
+}
+
+/** A compact outlined button in the meds color. */
+@Composable
+private fun FilterButton(text: String, dot: Color? = null, caret: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.heightIn(min = 44.dp).clip(shape).background(HB.panel).border(2.dp, HB.meds, shape).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (dot != null) Dot(dot, 10)
+        Text(text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = HB.text)
+        if (caret) Icon(Icons.Filled.ArrowDropDown, null, tint = HB.muted)
+    }
+}
+
+/** A [FilterButton] that opens a menu; the menu gets a function that closes it. */
+@Composable
+private fun FilterMenu(text: String, dot: Color? = null, items: @Composable (close: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilterButton(text, dot, caret = true) { open = true }
+        DropdownMenu(open, onDismissRequest = { open = false }) { items { open = false } }
     }
 }
 

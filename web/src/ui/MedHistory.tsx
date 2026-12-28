@@ -4,7 +4,7 @@ import { addDays, addMonths, clock, dayName, dayOfMonth, firstOfMonth, monthName
 import { KEEP_DAYS } from '../core/asNeeded'
 import { memberById } from '../core/house'
 import { exportCsv, exportFileName, exportHtml, exportRows, exportWho, rangeText, type MedExportOptions, type MedExportRow } from '../core/medExport'
-import { Btn, C, Chip, Dot, Empty, Seg } from './common'
+import { Btn, C, Dot, Empty } from './common'
 import { DropMenu } from './Lists'
 
 type Range = 'week' | 'month30' | 'thisMonth' | 'lastMonth' | 'custom'
@@ -71,6 +71,7 @@ export function MedHistory({ onBack }: { onBack: () => void }) {
   const kind = (r: MedExportRow) => r.asNeeded ? <span class="hist-prn">As needed</span> : <span>Scheduled</span>
   const status = (r: MedExportRow) => r.status !== 'Given' && <span class={`hist-st ${r.status}`}>{r.status}</span>
   const days = byDay(rows)
+  const includeText = [scheduled && 'Scheduled', asNeeded && 'As needed', missed && 'Skipped & missed'].filter(Boolean).join(', ') || 'Nothing'
   return (
     <>
       <div class="page-head">
@@ -86,33 +87,30 @@ export function MedHistory({ onBack }: { onBack: () => void }) {
         </DropMenu>
         <Btn kind="pri" color={C.meds} disabled={!ok} onClick={() => printPage(page())}>Print</Btn>
       </div>
-      <section class="sec hist-filters" style={{ '--c': C.meds }}>
-        <div class="bd">
-          <div class="hist-f">
-            <div><div class="label">Dates</div>
-              <div class="chips">{RANGES.map(([r, l]) => <Chip key={r} color={C.meds} on={range === r} onClick={() => pick(r)}>{l}</Chip>)}</div>
-              {range === 'custom' && <div class="hrow" style={{ marginTop: '.5rem' }}>
-                <input class="field" type="date" aria-label="From" min={oldest} max={t} value={from} onInput={e => setFrom(e.currentTarget.value)} />
-                <span style={{ color: 'var(--muted)' }}>to</span>
-                <input class="field" type="date" aria-label="To" min={oldest} max={t} value={to} onInput={e => setTo(e.currentTarget.value)} />
-              </div>}
-            </div>
-            {s.house.members.length > 0 && <div><div class="label">Who</div>
-              <div class="chips">
-                <Chip color={C.meds} on={everyone} onClick={() => setWho(null)}>Everyone</Chip>
-                {s.house.members.map(m => <Chip key={m.id} color={m.color} on={who === m.id} onClick={() => setWho(m.id)}>{m.name}</Chip>)}
-              </div></div>}
-            <div><div class="label">Include</div>
-              <div class="chips">
-                <Chip color={C.meds} on={scheduled} onClick={() => setScheduled(!scheduled)}>{scheduled ? '✓ ' : ''}Scheduled</Chip>
-                <Chip color={C.meds} on={asNeeded} onClick={() => setAsNeeded(!asNeeded)}>{asNeeded ? '✓ ' : ''}As needed</Chip>
-                <Chip color={C.meds} on={missed} onClick={() => setMissed(!missed)}>{missed ? '✓ ' : ''}Skipped &amp; missed</Chip>
-              </div></div>
-            <div><div class="label">Order</div>
-              <Seg value={newestFirst} options={[[true, 'Newest first'], [false, 'Oldest first']]} onChange={setNewestFirst} /></div>
-          </div>
-        </div>
-      </section>
+      <div class="hist-bar">
+        <DropMenu label="Dates" border={C.meds} button={<b>{RANGES.find(r => r[0] === range)![1]}</b>}>
+          {close => RANGES.map(([r, l]) => <button key={r} role="menuitem" class={`dd-item ${range === r ? 'on' : ''}`} onClick={() => { close(); pick(r) }}>{l}</button>)}
+        </DropMenu>
+        {s.house.members.length > 0 && <DropMenu label="Who" border={C.meds}
+          button={<>{who && <Dot color={memberById(s.house, who)?.color ?? C.meds} />}<b>{exportWho(s.house, o)}</b></>}>
+          {close => [null, ...s.house.members].map(m => <button key={m?.id ?? 'all'} role="menuitem" class={`dd-item ${who === (m?.id ?? null) ? 'on' : ''}`}
+            onClick={() => { close(); setWho(m?.id ?? null) }}>{m ? <Dot color={m.color} /> : <Dot color={C.meds} />}{m?.name ?? 'Everyone'}</button>)}
+        </DropMenu>}
+        <DropMenu label="Include" border={C.meds} button={<b>{includeText}</b>}>
+          {() => <>
+            {([['Scheduled', scheduled, setScheduled], ['As needed', asNeeded, setAsNeeded], ['Skipped & missed', missed, setMissed]] as const).map(([l, v, set]) =>
+              <button key={l} role="menuitemcheckbox" aria-checked={v} class="dd-item" onClick={() => set(!v)}>
+                <span class="hist-check" style={v ? { background: C.meds, borderColor: C.meds } : undefined}>{v ? '✓' : ''}</span>{l}</button>)}
+          </>}
+        </DropMenu>
+        <button class="dd-btn hist-order" style={{ borderColor: C.meds, borderWidth: '2px' }} onClick={() => setNewestFirst(!newestFirst)}
+          title="Change the order"><b>{newestFirst ? '↓ Newest' : '↑ Oldest'}<span class="hist-long"> first</span></b></button>
+      </div>
+      {range === 'custom' && <div class="hrow" style={{ marginTop: '.6rem' }}>
+        <input class="field" type="date" aria-label="From" min={oldest} max={t} value={from} onInput={e => setFrom(e.currentTarget.value)} />
+        <span style={{ color: 'var(--muted)' }}>to</span>
+        <input class="field" type="date" aria-label="To" min={oldest} max={t} value={to} onInput={e => setTo(e.currentTarget.value)} />
+      </div>}
       <div class="hist-sum" style={{ color: datesOk ? 'var(--muted)' : 'var(--bad)' }}>
         {!datesOk ? 'The first date has to be on or before the second.'
           : !ok ? 'Choose Scheduled, As needed or both.'
