@@ -40,7 +40,8 @@ object MedExport {
         val out = mutableListOf<MedExportRow>()
         fun person(id: String?) = h.member(id)?.name ?: ""
         fun inRange(d: LocalDate) = d >= o.from && d <= o.to
-        if (o.scheduled) {
+        // "Scheduled" is the scheduled doses given; "Missed" (skippedAndMissed) is the scheduled doses skipped or missed.
+        if (o.scheduled || o.skippedAndMissed) {
             for ((k, lg) in h.log) {
                 val parts = k.split("|")
                 if (parts.size != 3) continue
@@ -48,7 +49,7 @@ object MedExport {
                 val slot = runCatching { LocalTime.parse(parts[2]) }.getOrNull() ?: continue
                 if (!inRange(day)) continue
                 val status = when (lg.state) { DoseState.TAKEN -> "Given"; DoseState.SKIPPED -> "Skipped"; else -> continue }
-                if (status != "Given" && !o.skippedAndMissed) continue
+                if (if (status == "Given") !o.scheduled else !o.skippedAndMissed) continue
                 val m = h.meds.firstOrNull { it.id == parts[0] }
                 if (o.memberId != null && m?.memberId != o.memberId) continue
                 out += MedExportRow(if (status == "Given") lg.at else day.atTime(slot), m?.memberId, person(m?.memberId),
@@ -111,7 +112,8 @@ object MedExport {
     fun html(h: House, o: MedExportOptions, rows: List<MedExportRow>, now: LocalDateTime): String {
         val everyone = o.memberId == null
         val withStatus = o.skippedAndMissed
-        val kinds = listOfNotNull(if (o.scheduled) "scheduled" else null, if (o.asNeeded) "as-needed" else null).joinToString(" and ")
+        val kinds = listOfNotNull(if (o.scheduled) "scheduled" else null, if (o.asNeeded) "as-needed" else null,
+            if (o.skippedAndMissed) "skipped and missed" else null).joinToString(", ")
         val time = DateTimeFormatter.ofPattern("h:mm a")
         val cols = 5 + (if (everyone) 1 else 0) + (if (withStatus) 1 else 0)
         val sb = StringBuilder()

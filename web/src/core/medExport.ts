@@ -21,12 +21,13 @@ export function exportRows(h: House, o: MedExportOptions, now: Date): MedExportR
   const out: MedExportRow[] = []
   const person = (id: string | null) => memberById(h, id)?.name ?? ''
   const inRange = (d: LocalDate) => d >= o.from && d <= o.to
-  if (o.scheduled) {
+  // "Scheduled" is the scheduled doses given; "Missed" (skippedAndMissed) is the scheduled doses skipped or missed.
+  if (o.scheduled || o.skippedAndMissed) {
     for (const [k, lg] of Object.entries(h.log)) {
       const [medId, day, slot] = k.split('|')
       if (!day || !slot || !inRange(day)) continue
       const status = lg.state === 'taken' ? 'Given' : lg.state === 'skipped' ? 'Skipped' : null
-      if (!status || (status !== 'Given' && !o.skippedAndMissed)) continue
+      if (!status || (status === 'Given' ? !o.scheduled : !o.skippedAndMissed)) continue
       const m = h.meds.find(x => x.id === medId)
       if (o.memberId != null && m?.memberId !== o.memberId) continue
       out.push({ at: status === 'Given' ? lg.at : atTime(day, slot), memberId: m?.memberId ?? null, person: person(m?.memberId ?? null),
@@ -88,7 +89,7 @@ const esc = (s: string | null | undefined) => (s ?? '').replace(/&/g, '&amp;').r
 /** A plain page grouped by day, for printing or saving as PDF. */
 export function exportHtml(h: House, o: MedExportOptions, rows: MedExportRow[], now: Date): string {
   const everyone = o.memberId == null
-  const kinds = [o.scheduled && 'scheduled', o.asNeeded && 'as-needed'].filter(Boolean).join(' and ')
+  const kinds = [o.scheduled && 'scheduled', o.asNeeded && 'as-needed', o.skippedAndMissed && 'skipped and missed'].filter(Boolean).join(', ')
   const cols = 6 + (everyone ? 1 : 0) + (o.skippedAndMissed ? 1 : 0)
   const today = ymd(now)
   let out = `<!doctype html><html><head><meta charset="utf-8"><title>${esc('Medications given – ' + exportWho(h, o))}</title><style>

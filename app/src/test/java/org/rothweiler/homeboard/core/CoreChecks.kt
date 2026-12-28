@@ -378,6 +378,8 @@ END:VCALENDAR
         check("8 Vitamin D/Given" in all && "9 Allergy drops/Skipped" in all && "7 Vitamin D/Missed" in all && "9 Vitamin D/Missed" !in all, "skipped and missed (a dose still due isn't missed): $all")
         eq(all.count { it.endsWith("/Missed") && it.contains("Allergy") }, 7, "missed Nov 1-7")
         eq(MedExport.rows(h, o.copy(scheduled = false), now).size, 1, "as-needed only")
+        val onlyMissed = MedExport.rows(h, o.copy(memberId = null, scheduled = false, asNeeded = false, skippedAndMissed = true), now)
+        check(onlyMissed.isNotEmpty() && onlyMissed.all { it.status != "Given" } && onlyMissed.any { it.status == "Skipped" }, "missed only: $onlyMissed")
         eq(MedExport.rows(h, o.copy(newestFirst = true), now).map { it.medicine }, listOf("Children's Tylenol", "Allergy drops"), "newest first")
         eq(MedExport.rows(h, o.copy(from = LocalDate.of(2026, 10, 1)), now).size, 3, "earlier one-off in a wider range")
         val csv = MedExport.csv(MedExport.rows(h, o.copy(from = LocalDate.of(2026, 10, 1)), now))

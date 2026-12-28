@@ -137,8 +137,8 @@ would be too soon. Today lists the doses given today, and keeps each person's la
 while it isn't OK to give again yet and for 8 hours after it becomes OK. There are no alerts for these. The log keeps a year; tap a dose to fix or delete it.
 HomeBoard only checks against the limits you enter, so copy them from the package label.
 
-**History:** Meds tab → **History** opens a page listing the medications given (scheduled, as-needed, or both;
-optionally the skipped and missed doses) for one person or everyone, for the last 7 or 30 days, this or last month, or
+**History:** Meds tab → **History** opens a page listing the medications given (scheduled, as-needed, or both)
+and, with **Missed** ticked, the doses that were skipped or missed (on their own or alongside the rest) for one person or everyone, for the last 7 or 30 days, this or last month, or
 any dates within the past year, newest or oldest first. **Save** keeps it as a PDF (e.g. for the doctor) or a
 spreadsheet (CSV) for Excel or Google Sheets; **Print** prints it.
 

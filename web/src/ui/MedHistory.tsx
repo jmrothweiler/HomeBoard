@@ -55,8 +55,8 @@ export function MedHistory({ onBack }: { onBack: () => void }) {
   const pick = (r: Range) => { setRange(r); if (r !== 'custom') { const [f, e] = rangeDates(r, t); setFrom(f); setTo(e) } }
   const o: MedExportOptions = { from, to, memberId: who, scheduled, asNeeded, skippedAndMissed: missed, newestFirst }
   const datesOk = !!from && !!to && from <= to
-  const rows = datesOk && (scheduled || asNeeded) ? exportRows(s.house, o, s.now) : []
-  const ok = datesOk && (scheduled || asNeeded)
+  const rows = datesOk && (scheduled || asNeeded || missed) ? exportRows(s.house, o, s.now) : []
+  const ok = datesOk && (scheduled || asNeeded || missed)
   const everyone = who == null
   const page = () => exportHtml(s.house, o, rows, s.now)
   const saveCsv = () => {
@@ -71,7 +71,7 @@ export function MedHistory({ onBack }: { onBack: () => void }) {
   const kind = (r: MedExportRow) => r.asNeeded ? <span class="hist-prn">As needed</span> : <span>Scheduled</span>
   const status = (r: MedExportRow) => r.status !== 'Given' && <span class={`hist-st ${r.status}`}>{r.status}</span>
   const days = byDay(rows)
-  const includeText = [scheduled && 'Scheduled', asNeeded && 'As needed', missed && 'Skipped & missed'].filter(Boolean).join(', ') || 'Nothing'
+  const includeText = [scheduled && 'Scheduled', asNeeded && 'As needed', missed && 'Missed'].filter(Boolean).join(', ') || 'Nothing'
   return (
     <>
       <div class="page-head">
@@ -98,7 +98,7 @@ export function MedHistory({ onBack }: { onBack: () => void }) {
         </DropMenu>}
         <DropMenu label="Include" border={C.meds} button={<b>{includeText}</b>}>
           {() => <>
-            {([['Scheduled', scheduled, setScheduled], ['As needed', asNeeded, setAsNeeded], ['Skipped & missed', missed, setMissed]] as const).map(([l, v, set]) =>
+            {([['Scheduled', scheduled, setScheduled], ['As needed', asNeeded, setAsNeeded], ['Missed', missed, setMissed]] as const).map(([l, v, set]) =>
               <button key={l} role="menuitemcheckbox" aria-checked={v} class="dd-item" onClick={() => set(!v)}>
                 <span class="hist-check" style={v ? { background: C.meds, borderColor: C.meds } : undefined}>{v ? '✓' : ''}</span>{l}</button>)}
           </>}
@@ -113,7 +113,7 @@ export function MedHistory({ onBack }: { onBack: () => void }) {
       </div>}
       <div class="hist-sum" style={{ color: datesOk ? 'var(--muted)' : 'var(--bad)' }}>
         {!datesOk ? 'The first date has to be on or before the second.'
-          : !ok ? 'Choose Scheduled, As needed or both.'
+          : !ok ? 'Choose Scheduled, As needed or Missed.'
           : `${rows.length} ${rows.length === 1 ? 'dose' : 'doses'} · ${exportWho(s.house, o)} · ${rangeText(from, to)}`}
       </div>
       {ok && !rows.length && <Empty>No doses in these dates.</Empty>}

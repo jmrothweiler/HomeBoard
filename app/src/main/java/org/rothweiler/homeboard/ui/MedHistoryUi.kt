@@ -83,7 +83,7 @@ fun MedHistoryScreen(vm: HomeViewModel, wide: Boolean, onBack: () -> Unit) {
     var pendingCsv by remember { mutableStateOf<String?>(null) }
     val o = MedExportOptions(from, to, who, scheduled, asNeeded, missed, newestFirst)
     val datesOk = !from.isAfter(to)
-    val ok = datesOk && (scheduled || asNeeded)
+    val ok = datesOk && (scheduled || asNeeded || missed)
     val rows = if (ok) MedExport.rows(vm.house, o, vm.now) else emptyList()
     val title = "Medications given – ${MedExport.who(vm.house, o)}"
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -128,12 +128,12 @@ fun MedHistoryScreen(vm: HomeViewModel, wide: Boolean, onBack: () -> Unit) {
                 vm.house.members.forEach { m -> DropdownMenuItem(text = { Text(m.name, fontWeight = if (who == m.id) FontWeight.Bold else FontWeight.Normal) },
                     leadingIcon = { Dot(hexColor(m.color), 10) }, onClick = { close(); who = m.id }) }
             }
-            val include = listOfNotNull(if (scheduled) "Scheduled" else null, if (asNeeded) "As needed" else null, if (missed) "Skipped & missed" else null)
+            val include = listOfNotNull(if (scheduled) "Scheduled" else null, if (asNeeded) "As needed" else null, if (missed) "Missed" else null)
                 .joinToString(", ").ifEmpty { "Nothing" }
             FilterMenu(include) { _ ->
                 // Stays open so more than one can be ticked.
                 listOf(Triple("Scheduled", scheduled) { v: Boolean -> scheduled = v }, Triple("As needed", asNeeded) { v: Boolean -> asNeeded = v },
-                    Triple("Skipped & missed", missed) { v: Boolean -> missed = v }).forEach { (label, on, set) ->
+                    Triple("Missed", missed) { v: Boolean -> missed = v }).forEach { (label, on, set) ->
                     DropdownMenuItem(text = { Text(label) }, leadingIcon = { Checkbox(on, onCheckedChange = null) }, onClick = { set(!on) })
                 }
             }
@@ -146,7 +146,7 @@ fun MedHistoryScreen(vm: HomeViewModel, wide: Boolean, onBack: () -> Unit) {
 
         Text(when {
             !datesOk -> "The \"From\" date has to be on or before the \"To\" date."
-            !ok -> "Choose Scheduled, As needed or both."
+            !ok -> "Choose Scheduled, As needed or Missed."
             else -> "${rows.size} ${if (rows.size == 1) "dose" else "doses"} · ${MedExport.who(vm.house, o)} · ${MedExport.rangeText(from, to)}"
         }, color = if (datesOk) HB.muted else HB.bad, fontSize = 15.sp)
 
