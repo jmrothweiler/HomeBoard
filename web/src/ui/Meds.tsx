@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { deleteMed, dosesToday, logDose, saveMed, useApp } from '../app'
 import { addDays, clock, shortDate, today, ymd, type LocalDate } from '../core/dates'
 import { medCourse, medFinished, medRangeTag, memberById, newId, type Med } from '../core/house'
-import { Btn, C, Chip, Dialog, DoseRow, Empty, MemberTag, Section, Switch, slot } from './common'
+import { Btn, C, Chip, Dialog, DoseRow, Empty, MemberTag, MissedCount, Section, Switch, slot } from './common'
 import type { PrnDose, PrnMed } from '../core/asNeeded'
 import { GiveDoseDialog, PrnCard, PrnLogCard, PrnMedDialog } from './AsNeeded'
 import { MedHistory } from './MedHistory'
@@ -49,11 +49,11 @@ export function MedsScreen() {
       </div>
       <div class="grid2">
         <div class="col">
-          <Section title="Today · scheduled" color={C.meds}>
+          <Section title="Today · scheduled" color={C.meds} action={<MissedCount doses={doses} />}>
             {!doses.length && <Empty>No doses scheduled today.</Empty>}
             {doses.map(d => (
               <div key={d.med.id + d.slot}>
-                <DoseRow d={d} onTake={() => logDose(d, 'taken')} onUndo={() => logDose(d, null)} />
+                <DoseRow d={d} onTake={at => logDose(d, 'taken', 10, at)} onUndo={() => logDose(d, null)} />
                 {(d.status === 'due' || d.status === 'snoozed') && (
                   <div class="hrow" style={{ justifyContent: 'flex-end', marginTop: '-.4rem', paddingBottom: '.5rem' }}>
                     <Btn sm kind="ghost" color="var(--warn)" onClick={() => logDose(d, 'snoozed', 10)}>Snooze 10 min</Btn>

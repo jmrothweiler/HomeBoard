@@ -446,9 +446,8 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
   .setrow > .seg, .setrow > select, .setrow > .select { max-width: 100%; }
   .seg { flex-wrap: wrap; }
   /* Scheduled dose rows: name next to the time, status and button on a line of their own. */
-  .row.dose { flex-wrap: wrap; row-gap: .35rem; }
-  .row.dose > .grow { flex: 1 1 calc(100% - 7rem); }
-  .row.dose > .pill { margin-left: auto; }
+  .row.dose { gap: .6rem; }
+  .row.dose > .grow { flex: 1 1 0; min-width: 0; }
   /* Trash banner: bins and text on one line, the button full width underneath. */
   .trash { flex-wrap: wrap; }
   .trash > .grow { flex: 1 1 10rem; }
@@ -568,3 +567,17 @@ textarea.field { padding: .7rem .9rem; resize: vertical; }
 .page-head h1.hist-h1 { min-width: 0; }
 .hist-short { display: none; }
 @media (max-width: 640px) { .hist-cards { display: block; } .hist-bar { gap: .4rem; } .hist-bar .dd-btn { padding: 0 .65rem; font-size: .92rem; gap: .35rem; } .hist-table { display: none; } .hist-long { display: none; } .hist-short { display: inline; } }
+
+/* Scheduled dose rows */
+.dose-t { width: 5.3rem; font-weight: 700; flex: none; }
+.dose-st { font-size: .85rem; font-weight: 700; margin-top: .1rem; }
+.row.dose.missed { background: color-mix(in srgb, var(--bad) 11%, transparent); border-left: 5px solid var(--bad); border-radius: 12px;
+  margin: .25rem -.6rem; padding-left: .55rem; padding-right: .6rem; border-top-color: transparent; }
+.row.dose.missed + .row { border-top-color: transparent; }
+.row.dose.missed .dose-t { color: var(--bad); }
+.row.dose.missed .t { font-weight: 650; }
+.btn.btn-plain { background: var(--panel); border: 1.5px solid var(--line); color: var(--text); }
+.btn.btn-missed { background: var(--panel); border: 2px solid var(--bad); color: var(--bad); }
+.undo-link { border: 0; background: none; color: var(--muted); text-decoration: underline; font-size: .85rem; padding: .4rem .5rem; cursor: pointer; }
+.missed-count { background: var(--bad); color: #fff; border-radius: 999px; font-size: .7rem; font-weight: 800; letter-spacing: .5px; padding: .2rem .6rem; margin-right: .3rem; }
+@media (max-width: 640px) { .dose-t { width: 4.4rem; font-size: .92rem; } .row.dose.missed { margin: .25rem -.4rem; padding-left: .4rem; } }

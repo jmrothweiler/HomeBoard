@@ -67,53 +67,6 @@ fun EventRow(vm: HomeViewModel, e: CalEvent, day: LocalDate, onClick: () -> Unit
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DoseRow(vm: HomeViewModel, d: Dose, showActions: Boolean = true) {
-    val m = vm.house.member(d.med.memberId)
-    val canTake = d.status in setOf(DoseStatus.DUE, DoseStatus.MISSED, DoseStatus.SNOOZED, DoseStatus.UPCOMING)
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth < 520.dp) {
-            // Phone: two compact lines — time + name, then who · dose · status — with the button at the end.
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmtSlot(d.slot), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = HB.muted)
-                        Text("  ${d.med.name}", fontSize = 18.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        MemberTag(m)
-                        d.med.dose?.let { Text(it, color = HB.muted, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
-                        Box(Modifier.align(Alignment.CenterVertically)) { StatusPill(d.status) }
-                    }
-                }
-                if (showActions) {
-                    if (canTake) GoodButton("Taken") { vm.logDose(d, DoseState.TAKEN) }
-                    else TextButton(onClick = { vm.logDose(d, null) }) { Text("Undo", color = HB.accent) }
-                }
-            }
-        } else {
-            ListRow {
-                Text(fmtSlot(d.slot), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.width(80.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(d.med.name, fontSize = 18.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        MemberTag(m)
-                        d.med.dose?.let { Text(it, color = HB.muted, fontSize = 14.sp, maxLines = 1) }
-                        if (d.status == DoseStatus.TAKEN && d.log != null) Text("at ${fmtTime(d.log.at.toLocalTime())}", color = HB.faint, fontSize = 14.sp, maxLines = 1)
-                    }
-                }
-                StatusPill(d.status)
-                if (showActions) {
-                    if (canTake) GoodButton("Taken") { vm.logDose(d, DoseState.TAKEN) }
-                    else TextButton(onClick = { vm.logDose(d, null) }) { Text("Undo", color = HB.accent) }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
 fun TodayScreen(vm: HomeViewModel, wide: Boolean, go: (Screen) -> Unit, openEvent: (CalEvent) -> Unit, addEvent: (LocalDate) -> Unit) {
     val now = vm.now
     val today = now.toLocalDate()
@@ -173,6 +126,7 @@ fun TodayScreen(vm: HomeViewModel, wide: Boolean, go: (Screen) -> Unit, openEven
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (wide && weatherOn) TodayWeatherCard(vm) { go(Screen.WEATHER) }
             if ((doses.isNotEmpty() || prnToday.isNotEmpty() || prnMeds) && vm.tabVisible("meds")) Section("Medications", tint = HB.meds, action = {
+                MissedCount(doses)
                 if (prnMeds) TextButton(onClick = { giving = null to true }) { Text("+ Give", color = HB.meds) }
                 TextButton(onClick = { go(Screen.MEDS) }) { Text("All", color = HB.meds) }
             }) {

@@ -507,11 +507,12 @@ export function saveMed(m: Med) {
 
 export function deleteMed(m: Med) { return act('Medication deleted', async () => { await updateHouse(h => ({ ...h, meds: h.meds.filter(x => x.id !== m.id) })) }) }
 
-export function logDose(d: Dose, st: DoseState | null, minutes = 10) {
-  const msg = st === 'taken' ? 'Marked as taken' : st === 'skipped' ? 'Skipped' : st === 'snoozed' ? `Snoozed ${minutes} min` : null
+/** Records a dose. [at] is when it was given, for a missed dose marked given later; otherwise now. */
+export function logDose(d: Dose, st: DoseState | null, minutes = 10, at?: Date) {
+  const msg = st === 'taken' ? 'Marked as given' : st === 'skipped' ? 'Skipped' : st === 'snoozed' ? `Snoozed ${minutes} min` : null
   return act(msg, async () => {
     const now = new Date()
-    const entry = st ? { state: st, at: now, by: state.prefs.deviceName, snoozeUntil: st === 'snoozed' ? addMinutes(now, minutes) : null } : null
+    const entry = st ? { state: st, at: st === 'taken' && at ? at : now, by: state.prefs.deviceName, snoozeUntil: st === 'snoozed' ? addMinutes(now, minutes) : null } : null
     await updateHouse(h => withLog(h, d.med.id, d.day, d.slot, entry))
     set({ now: new Date() })
   })

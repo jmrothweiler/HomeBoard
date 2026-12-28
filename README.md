@@ -167,7 +167,9 @@ and pin HomeBoard, and allow *full-screen notifications* for HomeBoard if Androi
 **Settings → This device → Medication reminders on this phone for:** tick the people whose reminders this
 phone should show. Reminders arrive as notifications with **Taken / Snooze / Skip** buttons, repeat every
 15 minutes until handled, and disappear on every device once someone handles the dose. A dose not handled
-within 4 hours is marked **Missed**.
+within 4 hours is marked **Missed**: its row on Today and Meds turns red, and the card shows how many were missed.
+**Mark given** on a missed dose asks when it was given (just now, at the scheduled time, or another time), so
+History shows the right time.
 
 If reminders arrive late: Android Settings → Apps → HomeBoard → Battery → **Unrestricted**.
 

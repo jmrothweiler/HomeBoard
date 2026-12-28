@@ -4,7 +4,7 @@ import {
 } from '../app'
 import { addDays, dayName, monthName, dayOfMonth, clock } from '../core/dates'
 import { overlaps, type CalEvent } from '../core/dav'
-import { Btn, C, Chip, Dot, DoseRow, Empty, Icon, Link, Section, StoreIcon } from './common'
+import { Btn, C, Chip, Dot, DoseRow, Empty, Icon, Link, MissedCount, Section, StoreIcon } from './common'
 import type { TaskItem } from '../core/dav'
 import type { Store } from '../core/house'
 import { AddEventDialog, EventDialog, EventRow } from './Calendar'
@@ -82,8 +82,8 @@ export function TodayScreen({ go }: { go: (s: Screen) => void }) {
       {tabVisible('weather') && <TodayWeatherCard go={() => go('weather')} />}
       {tabVisible('meds') && (doses.length > 0 || prnToday.length > 0 || s.house.prnMeds.some(m => m.active)) && (
         <Section title="Medications" color={C.meds} action={<span class="hrow" style={{ gap: '.2rem' }}>
-          <Link color={C.meds} onClick={() => setGive({ med: null, dose: null })}>+ Give</Link><Link color={C.meds} onClick={() => go('meds')}>All</Link></span>}>
-          {doses.map(d => <DoseRow key={d.med.id + d.slot} d={d} onTake={() => logDose(d, 'taken')} onUndo={() => logDose(d, null)} />)}
+          <MissedCount doses={doses} /><Link color={C.meds} onClick={() => setGive({ med: null, dose: null })}>+ Give</Link><Link color={C.meds} onClick={() => go('meds')}>All</Link></span>}>
+          {doses.map(d => <DoseRow key={d.med.id + d.slot} d={d} onTake={at => logDose(d, 'taken', 10, at)} onUndo={() => logDose(d, null)} />)}
           {prnToday.length > 0 && <>
             <div class="label" style={{ '--c': C.meds }}>As needed</div>
             {prnToday.map(d => <PrnDoseRow key={d.id} d={d} compact onClick={() => setGive({ med: null, dose: d })} />)}

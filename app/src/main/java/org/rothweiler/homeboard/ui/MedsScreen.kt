@@ -61,7 +61,7 @@ fun MedsScreen(vm: HomeViewModel, wide: Boolean) {
     val now = vm.now
 
     val todayCard: @Composable () -> Unit = {
-        Section("Today · scheduled", tint = HB.meds) {
+        Section("Today · scheduled", tint = HB.meds, action = { MissedCount(doses) }) {
             if (doses.isEmpty()) Empty("No doses scheduled today.")
             doses.forEachIndexed { i, d -> if (i > 0) Divider(); DoseRow(vm, d) }
         }

@@ -2,9 +2,9 @@ import type { ComponentChildren, JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ICONS } from '../icons'
 import { state, storeIconUrl } from '../app'
-import type { Dose, DoseStatus, Member, Store } from '../core/house'
+import type { Dose, Member, Store } from '../core/house'
 import { memberById } from '../core/house'
-import { clock } from '../core/dates'
+import { atTime, clock } from '../core/dates'
 
 export const C = {
   today: 'var(--today)', calendar: 'var(--calendar)', todo: 'var(--todo)', grocery: 'var(--grocery)', meds: 'var(--meds)',
@@ -75,31 +75,82 @@ export function Seg<T extends string | number | boolean>({ value, options, onCha
   return <div class="seg">{options.map(([v, l]) => <button key={String(v)} class={v === value ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>)}</div>
 }
 
-const STATUS: Record<DoseStatus, [string, string, boolean]> = {
-  taken: ['TAKEN', 'var(--good)', false], skipped: ['SKIPPED', 'var(--neutral)', false], upcoming: ['LATER', 'var(--faint)', false],
-  snoozed: ['SNOOZED', 'var(--warn)', false], due: ['DUE NOW', 'var(--bad)', true], missed: ['MISSED', 'var(--bad)', false],
-}
-export function StatusPill({ s }: { s: DoseStatus }) {
-  const [label, col, solid] = STATUS[s]
-  const style: JSX.CSSProperties = solid ? { background: col, color: '#fff' }
-    : s === 'upcoming' ? { color: col, border: '1px solid var(--line)' } : { color: col, background: `color-mix(in srgb, ${col} 16%, transparent)` }
-  return <span class="pill" style={style}>{label}</span>
+/** "1 MISSED" in red for a card's header, or nothing. */
+export function MissedCount({ doses }: { doses: Dose[] }) {
+  const n = doses.filter(d => d.status === 'missed').length
+  return n ? <span class="missed-count">{n} MISSED</span> : null
 }
 
-export function DoseRow({ d, onTake, onUndo, actions = true }: { d: Dose; onTake: () => void; onUndo: () => void; actions?: boolean }) {
+/** Hours (or minutes) since a time: "5 hr ago", "40 min ago". */
+export function agoText(from: Date, now: Date): string {
+  const min = Math.max(0, Math.round((now.getTime() - from.getTime()) / 60000))
+  return min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} hr ago`
+}
+
+/** What a scheduled dose's status line says, and its color. */
+export function doseStatusText(d: Dose, now: Date): [string, string] {
+  switch (d.status) {
+    case 'taken': return [`✓ Given ${d.log ? clock(d.log.at) : ''}`.trim(), 'var(--good)']
+    case 'skipped': return ['Skipped', 'var(--neutral)']
+    case 'snoozed': return [d.log?.snoozeUntil ? `Snoozed until ${clock(d.log.snoozeUntil)}` : 'Snoozed', 'var(--warn)']
+    case 'due': return ['Due now', 'var(--bad)']
+    case 'missed': return [`⚠ Missed — ${agoText(atTime(d.day, d.slot), now)}`, 'var(--bad)']
+    default: return ['Later today', 'var(--faint)']
+  }
+}
+
+/**
+ * One scheduled dose. The status is in the line under the name; the button says what it does:
+ * "Give now" when it's due, "Mark given" otherwise (a missed dose first asks when it was given), and "Undo" once it's done.
+ * A missed dose's row turns red.
+ */
+export function DoseRow({ d, onTake, onUndo, actions = true }: { d: Dose; onTake: (at?: Date) => void; onUndo: () => void; actions?: boolean }) {
   const m = memberById(state.house, d.med.memberId)
-  const canTake = ['due', 'missed', 'snoozed', 'upcoming'].includes(d.status)
+  const [asking, setAsking] = useState(false)
+  const [text, color] = doseStatusText(d, state.now)
+  const now = d.status === 'due' || d.status === 'snoozed'
+  const done = d.status === 'taken' || d.status === 'skipped'
+  const missed = d.status === 'missed'
   return (
-    <div class="row dose">
-      <span style={{ width: '5.3rem', fontWeight: 700, flex: 'none' }}>{slot(d.slot)}</span>
+    <div class={missed ? 'row dose missed' : 'row dose'}>
+      <span class="dose-t">{slot(d.slot)}</span>
       <div class="grow">
         <div class="t ellipsis">{d.med.name}</div>
-        <div class="s"><MemberTag m={m} />{d.med.dose && <span>· {d.med.dose}</span>}
-          {d.status === 'taken' && d.log && <span style={{ color: 'var(--faint)' }}>· at {clock(d.log.at)}</span>}</div>
+        <div class="s"><MemberTag m={m} />{d.med.dose && <span>· {d.med.dose}</span>}</div>
+        <div class="dose-st" style={{ color }}>{text}</div>
       </div>
-      <StatusPill s={d.status} />
-      {actions && (canTake ? <Btn kind="good" sm onClick={onTake}>Taken</Btn> : <Btn kind="ghost" sm onClick={onUndo}>Undo</Btn>)}
+      {actions && (done ? <button class="undo-link" onClick={onUndo}>Undo</button>
+        : now ? <Btn kind="good" sm onClick={() => onTake()}>Give now</Btn>
+        : <Btn sm class={missed ? 'btn-missed' : 'btn-plain'} onClick={() => missed ? setAsking(true) : onTake()}>Mark given</Btn>)}
+      {asking && <WhenGivenDialog d={d} onClose={() => setAsking(false)} onDone={at => { setAsking(false); onTake(at) }} />}
     </div>
+  )
+}
+
+/** Asks when a missed dose was given: just now, at the scheduled time, or another time that day. */
+function WhenGivenDialog({ d, onClose, onDone }: { d: Dose; onClose: () => void; onDone: (at: Date) => void }) {
+  const [pick, setPick] = useState<'now' | 'slot' | 'other'>('now')
+  const [other, setOther] = useState(d.slot)
+  const m = memberById(state.house, d.med.memberId)
+  const at = pick === 'now' ? new Date() : atTime(d.day, pick === 'slot' ? d.slot : other)
+  const ok = pick === 'now' || (!!other && at.getTime() <= Date.now())
+  return (
+    <Dialog title={`Mark ${d.med.name} as given?`} onClose={onClose} color="var(--meds)" footer={<>
+      <Btn onClick={onClose}>Cancel</Btn>
+      <Btn kind="good" disabled={!ok} onClick={() => onDone(at)}>Mark given</Btn>
+    </>}>
+      <div class="form">
+        <div style={{ color: 'var(--muted)' }}>{[m?.name, d.med.dose, `was due ${slot(d.slot)}`].filter(Boolean).join(' · ')}</div>
+        <label class="lbl">When was it given?</label>
+        <div class="chips">
+          <Chip color="var(--meds)" on={pick === 'now'} onClick={() => setPick('now')}>Just now</Chip>
+          <Chip color="var(--meds)" on={pick === 'slot'} onClick={() => setPick('slot')}>At {slot(d.slot)}</Chip>
+          <Chip color="var(--meds)" on={pick === 'other'} onClick={() => setPick('other')}>Other time…</Chip>
+        </div>
+        {pick === 'other' && <input class="field" type="time" aria-label="Time given" value={other} onInput={e => setOther(e.currentTarget.value)} />}
+        {!ok && <div style={{ color: 'var(--bad)', fontSize: '.9rem' }}>That time hasn't happened yet.</div>}
+      </div>
+    </Dialog>
   )
 }
 

@@ -98,10 +98,10 @@ object MedCheck {
     }
 
     /** Records Taken / Skipped / Snoozed in Nextcloud. */
-    suspend fun log(ctx: Context, medId: String, day: LocalDate, slot: String, state: DoseState?, snoozeMinutes: Long = 10): House {
+    suspend fun log(ctx: Context, medId: String, day: LocalDate, slot: String, state: DoseState?, snoozeMinutes: Long = 10, at: LocalDateTime? = null): House {
         val now = LocalDateTime.now()
         val entry = state?.let {
-            DoseLog(it, now, Repo.prefs.deviceName, if (it == DoseState.SNOOZED) now.plusMinutes(snoozeMinutes) else null)
+            DoseLog(it, if (it == DoseState.TAKEN && at != null) at else now, Repo.prefs.deviceName, if (it == DoseState.SNOOZED) now.plusMinutes(snoozeMinutes) else null)
         }
         val h = Repo.updateHouse { it.withLog(medId, day, slot, entry) }
         run(ctx, h)

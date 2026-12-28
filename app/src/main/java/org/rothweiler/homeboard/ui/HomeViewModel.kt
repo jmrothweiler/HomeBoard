@@ -458,10 +458,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         MedCheck.runInBackground(getApplication<Application>(), house)
     }
 
-    fun logDose(d: Dose, state: DoseState?, minutes: Long = 10) = act(
-        when (state) { DoseState.TAKEN -> "Marked as taken"; DoseState.SKIPPED -> "Skipped"; DoseState.SNOOZED -> "Snoozed $minutes min"; null -> null }
+    /** Records a dose. [at] is when it was given, for a missed dose marked given later; otherwise now. */
+    fun logDose(d: Dose, state: DoseState?, minutes: Long = 10, at: LocalDateTime? = null) = act(
+        when (state) { DoseState.TAKEN -> "Marked as given"; DoseState.SKIPPED -> "Skipped"; DoseState.SNOOZED -> "Snoozed $minutes min"; null -> null }
     ) {
-        house = MedCheck.log(getApplication<Application>(), d.med.id, d.day, d.slot, state, minutes)
+        house = MedCheck.log(getApplication<Application>(), d.med.id, d.day, d.slot, state, minutes, at)
         now = LocalDateTime.now()
     }
 
