@@ -33,9 +33,6 @@ data class MedExportRow(
 
 /** The medications-given export: the rows, as a spreadsheet (CSV), or as a printable page (HTML). The web app matches it. */
 object MedExport {
-    /** How long medication history is kept in the house file (scheduled and as-needed), so exports can reach back a year. */
-    const val KEEP_DAYS = 366L
-
     fun rows(h: House, o: MedExportOptions, now: LocalDateTime): List<MedExportRow> {
         val out = mutableListOf<MedExportRow>()
         fun person(id: String?) = h.member(id)?.name ?: ""

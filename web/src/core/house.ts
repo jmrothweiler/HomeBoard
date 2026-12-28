@@ -9,7 +9,7 @@ import {
 } from './dates'
 import { uuid } from './dav'
 import type { WeatherPlace } from './weather'
-import { KEEP_DAYS, prnLogIn, prnLogOut, prnMedsIn, prnMedsOut, prunedLog, type PrnDose, type PrnMed } from './asNeeded'
+import { prnLogIn, prnLogOut, prnMedsIn, prnMedsOut, sortedLog, type PrnDose, type PrnMed } from './asNeeded'
 
 export interface Member { id: string; name: string; color: string }
 export interface Med {
@@ -232,7 +232,7 @@ export function withLog(h: House, medId: string, day: LocalDate, slot: string, e
   const log = { ...h.log }
   const k = logKey(medId, day, slot)
   if (entry) log[k] = entry; else delete log[k]
-  return { ...h, log: keepRecent(log, KEEP_DAYS) } // a year, so exports reach back that far
+  return { ...h, log } // medication history is kept for good (older years could move to archive files if house.json gets big)
 }
 
 export function withChoreDone(h: House, key: string, done: ChoreDone | null): House {
@@ -244,7 +244,7 @@ export function withChoreDone(h: House, key: string, done: ChoreDone | null): Ho
 /** Adds or replaces an as-needed dose (same id), dropping doses older than 60 days. */
 export function withPrnDose(h: House, d: PrnDose, remove = false): House {
   const rest = h.prnLog.filter(x => x.id !== d.id)
-  return { ...h, prnLog: prunedLog(remove ? rest : [...rest, d], new Date()) }
+  return { ...h, prnLog: sortedLog(remove ? rest : [...rest, d]) }
 }
 
 export function recordGrocery(h: House, text: string, aisle: string | null, now: Date, store: string | null = null): House {

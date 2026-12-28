@@ -161,7 +161,6 @@ fun MedHistoryScreen(vm: HomeViewModel, wide: Boolean, onBack: () -> Unit) {
                 }
             }
         }
-        Text("HomeBoard keeps a year of medication history.", color = HB.faint, fontSize = 13.sp)
     }
 }
 

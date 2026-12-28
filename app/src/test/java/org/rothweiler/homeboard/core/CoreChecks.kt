@@ -468,7 +468,7 @@ END:VCALENDAR
         eq(back.extra["futureThing"], listOf(1L, 2L), "unknown keys kept")
         val old = h.withLog("m1", LocalDate.now().minusDays(400), "08:00", DoseLog(DoseState.TAKEN, LocalDateTime.now(), null, null))
             .withLog("m1", LocalDate.now(), "21:00", null)
-        check(old.log.keys.none { it.contains(LocalDate.now().minusDays(400).toString()) }, "entries over a year old pruned")
+        check(old.log.keys.any { it.contains(LocalDate.now().minusDays(400).toString()) }, "medication history is kept for good")
     }
 
     fun doses() {
@@ -782,7 +782,7 @@ END:VCALENDAR
         val h = House(prnMeds = listOf(tylenol, ibu), prnLog = log).withPrnDose(d("old", ibu, "jon", LocalDateTime.now().minusDays(367)))
         val back = House.fromJson(h.toJson())
         eq(back.prnMeds, h.prnMeds, "medicines round trip")
-        check(back.prnLog.none { it.id == "old" } && back.prnLog.size == 4, "doses over a year old dropped")
+        check(back.prnLog.any { it.id == "old" } && back.prnLog.size == 5, "doses over a year old kept")
         eq(House.fromJson(House(prnLog = log).toJson()).prnLog, log.sortedByDescending { it.at }, "doses round trip, newest first")
         eq(House.fromJson(House(prnLog = log).withPrnDose(log[0], remove = true).toJson()).prnLog.any { it.id == "1" }, false, "remove a dose")
     }

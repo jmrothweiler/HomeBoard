@@ -183,9 +183,8 @@ data class House(
         val k = logKey(medId, day, slot)
         val newLog = log.toMutableMap()
         if (entry == null) newLog.remove(k) else newLog[k] = entry
-        // Keep the file small: drop entries older than a year (exports reach back that far).
-        val cutoff = LocalDate.now().minusDays(MedExport.KEEP_DAYS).toString()
-        return copy(log = newLog.filterKeys { it.split("|").getOrNull(1).orEmpty() >= cutoff })
+        // Medication history is kept for good (if house.json ever gets too big, older years could move to archive files).
+        return copy(log = newLog)
     }
 
     fun withChoreDone(key: String, done: ChoreDone?): House {
@@ -198,7 +197,7 @@ data class House(
     /** Adds or replaces an as-needed dose (same id), dropping doses older than 60 days. */
     fun withPrnDose(d: PrnDose, remove: Boolean = false): House {
         val rest = prnLog.filter { it.id != d.id }
-        return copy(prnLog = AsNeeded.pruned(if (remove) rest else rest + d, LocalDateTime.now()))
+        return copy(prnLog = AsNeeded.sorted(if (remove) rest else rest + d))
     }
 
     fun recordGrocery(text: String, aisle: String?, now: LocalDateTime, store: String? = null): House {

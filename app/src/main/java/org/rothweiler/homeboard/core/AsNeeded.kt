@@ -50,7 +50,6 @@ data class PrnStatus(val last: PrnDose?, val nextOk: LocalDateTime?, val okNow: 
 
 object AsNeeded {
     private val CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
-    const val KEEP_DAYS = MedExport.KEEP_DAYS
 
     /** Doses of this medicine: by id, or one-off doses with the same name. */
     fun matches(d: PrnDose, m: PrnMed) = d.medId == m.id || (d.medId == null && d.name.equals(m.name, ignoreCase = true))
@@ -147,9 +146,8 @@ object AsNeeded {
         }.sortedByDescending { it.at }
     }
 
-    /** The log without doses older than [KEEP_DAYS], newest first. */
-    fun pruned(log: List<PrnDose>, now: LocalDateTime): List<PrnDose> =
-        log.filter { it.at.isAfter(now.minusDays(KEEP_DAYS)) }.sortedByDescending { it.at }
+    /** The log, newest first. Medication history is kept for good. */
+    fun sorted(log: List<PrnDose>): List<PrnDose> = log.sortedByDescending { it.at }
 
     /* ---- house file JSON */
 

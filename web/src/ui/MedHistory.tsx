@@ -1,7 +1,6 @@
 import { useState } from 'preact/hooks'
 import { toast, useApp } from '../app'
 import { addDays, addMonths, clock, dayName, dayOfMonth, firstOfMonth, monthName, ymd, type LocalDate } from '../core/dates'
-import { KEEP_DAYS } from '../core/asNeeded'
 import { memberById } from '../core/house'
 import { exportCsv, exportFileName, exportHtml, exportRows, exportWho, rangeText, type MedExportOptions, type MedExportRow } from '../core/medExport'
 import { Btn, C, Dot, Empty } from './common'
@@ -43,7 +42,6 @@ function byDay(rows: MedExportRow[]): [LocalDate, MedExportRow[]][] {
 export function MedHistory({ onBack }: { onBack: () => void }) {
   const s = useApp()
   const t = ymd(s.now)
-  const oldest = addDays(t, -KEEP_DAYS)
   const [range, setRange] = useState<Range>('week')
   const [from, setFrom] = useState(addDays(t, -6))
   const [to, setTo] = useState(t)
@@ -107,9 +105,9 @@ export function MedHistory({ onBack }: { onBack: () => void }) {
           title="Change the order"><b>{newestFirst ? '↓ Newest' : '↑ Oldest'}<span class="hist-long"> first</span></b></button>
       </div>
       {range === 'custom' && <div class="hrow" style={{ marginTop: '.6rem' }}>
-        <input class="field" type="date" aria-label="From" min={oldest} max={t} value={from} onInput={e => setFrom(e.currentTarget.value)} />
+        <input class="field" type="date" aria-label="From" max={t} value={from} onInput={e => setFrom(e.currentTarget.value)} />
         <span style={{ color: 'var(--muted)' }}>to</span>
-        <input class="field" type="date" aria-label="To" min={oldest} max={t} value={to} onInput={e => setTo(e.currentTarget.value)} />
+        <input class="field" type="date" aria-label="To" max={t} value={to} onInput={e => setTo(e.currentTarget.value)} />
       </div>}
       <div class="hist-sum" style={{ color: datesOk ? 'var(--muted)' : 'var(--bad)' }}>
         {!datesOk ? 'The first date has to be on or before the second.'
@@ -143,7 +141,6 @@ export function MedHistory({ onBack }: { onBack: () => void }) {
           ])}</tbody>
         </table></div>
       </>}
-      <div style={{ color: 'var(--faint)', fontSize: '.8rem', marginTop: '.8rem' }}>HomeBoard keeps a year of medication history.</div>
     </>
   )
 }

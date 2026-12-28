@@ -73,8 +73,8 @@ describe('as-needed medicines', () => {
     const h = withPrnDose({ ...emptyHouse(), prnMeds: [tylenol, ibu], prnLog: log }, old)
     const back = houseFromJson(houseToJson(h))
     expect(back.prnMeds).toEqual([tylenol, ibu])
-    expect(back.prnLog.some(x => x.id === 'old')).toBe(false)
-    expect(back.prnLog.map(x => x.id)).toEqual(['1', '2', '4', '3'])
+    expect(back.prnLog.some(x => x.id === 'old')).toBe(true) // history is kept for good
+    expect(back.prnLog.map(x => x.id)).toEqual(['1', '2', '4', '3', 'old'])
     expect(withPrnDose(back, log[0], true).prnLog.some(x => x.id === '1')).toBe(false)
   })
 })

@@ -50,8 +50,6 @@ export interface PrnDose {
 
 export interface PrnStatus { last: PrnDose | null; nextOk: Date | null; okNow: boolean; in24h: number; limited: boolean }
 
-/** Medication history (scheduled and as-needed) is kept a year, so exports can reach back that far. */
-export const KEEP_DAYS = 366
 const H = 3600000
 
 export const matches = (d: PrnDose, m: PrnMed) => d.medId === m.id || (d.medId == null && d.name.toLowerCase() === m.name.toLowerCase())
@@ -142,10 +140,9 @@ export function limitsText(m: PrnMed): string | null {
   return parts.length ? parts.join(' · ') : null
 }
 
-/** The log without doses older than KEEP_DAYS, newest first. */
-export function prunedLog(log: PrnDose[], now: Date): PrnDose[] {
-  const cut = now.getTime() - KEEP_DAYS * 24 * H
-  return log.filter(d => d.at.getTime() > cut).sort((a, b) => b.at.getTime() - a.at.getTime())
+/** The log, newest first. Medication history is kept for good. */
+export function sortedLog(log: PrnDose[]): PrnDose[] {
+  return [...log].sort((a, b) => b.at.getTime() - a.at.getTime())
 }
 
 /* ---- house file JSON */

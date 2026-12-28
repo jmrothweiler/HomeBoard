@@ -134,12 +134,12 @@ for stay lit; pick the person first and only their medicines stay lit. Their dos
 have just one; someone set up for more than one dose picks it (**Other amount…** for anything different). Tap a chosen chip again to clear it. If the medicine has a wait or a daily limit,
 the Meds tab shows **OK now** or **Next OK 1:40 PM** for each one, and the dose dialog warns when a dose
 would be too soon. Today lists the doses given today, and keeps each person's latest dose of a medicine past midnight
-while it isn't OK to give again yet and for 8 hours after it becomes OK. There are no alerts for these. The log keeps a year; tap a dose to fix or delete it.
+while it isn't OK to give again yet and for 8 hours after it becomes OK. There are no alerts for these. Medication history is kept for good; tap a dose to fix or delete it.
 HomeBoard only checks against the limits you enter, so copy them from the package label.
 
 **History:** Meds tab → **History** opens a page listing the medications given (scheduled, as-needed, or both)
 and, with **Missed** ticked, the doses that were skipped or missed (on their own or alongside the rest) for one person or everyone, for the last 7 or 30 days, this or last month, or
-any dates within the past year, newest or oldest first. **Save** keeps it as a PDF (e.g. for the doctor) or a
+any other dates, newest or oldest first. **Save** keeps it as a PDF (e.g. for the doctor) or a
 spreadsheet (CSV) for Excel or Google Sheets; **Print** prints it.
 
 ## The wall tablet
