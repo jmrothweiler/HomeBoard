@@ -722,7 +722,7 @@ END:VCALENDAR
         eq(places[0].query, "65806", "query kept")
         check(Weather.geocodeUrl("65806").endsWith("&countryCode=US"), "ZIP searches the US")
         check(!Weather.geocodeUrl("Paris").contains("countryCode"), "town searches everywhere")
-        check(Weather.forecastUrl(DEFAULT_WEATHER_PLACE).contains("latitude=37.2153&longitude=-93.2982"), "forecast URL uses a dot decimal")
+        check(Weather.forecastUrl(DEFAULT_WEATHER_PLACE).contains("latitude=40.7143&longitude=-74.006"), "forecast URL uses a dot decimal")
         check(Weather.geocodeUrl("St. Louis, MO").contains("name=St.+Louis%2C+MO"), "query encoded")
         val h = House(weather = WeatherPlace("Springfield, MO", 37.22, -93.3, "65806"))
         eq(House.fromJson(h.toJson()).weather, h.weather, "weather place round trip")

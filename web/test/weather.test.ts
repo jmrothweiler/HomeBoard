@@ -35,7 +35,7 @@ describe('weather', () => {
     expect(p[0].query).toBe('65806')
     expect(geocodeUrl('65806').endsWith('&countryCode=US')).toBe(true)
     expect(geocodeUrl('Paris')).not.toContain('countryCode')
-    expect(forecastUrl(DEFAULT_WEATHER_PLACE)).toContain('latitude=37.2153&longitude=-93.2982')
+    expect(forecastUrl(DEFAULT_WEATHER_PLACE)).toContain('latitude=40.7143&longitude=-74.006')
   })
 
   it('keeps the place in the house file', () => {

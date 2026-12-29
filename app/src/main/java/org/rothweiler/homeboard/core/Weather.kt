@@ -12,8 +12,8 @@ import java.time.LocalDateTime
 /** Where the forecast is for. [query] is what was typed (a ZIP or town), [name] is what's shown. */
 data class WeatherPlace(val name: String, val lat: Double, val lon: Double, val query: String? = null)
 
-/** Starting place until someone picks another in Settings: ZIP 65806, Springfield, Missouri. */
-val DEFAULT_WEATHER_PLACE = WeatherPlace("Springfield, MO", 37.2153, -93.2982, "65806")
+/** Starting place until someone picks another in Settings (Settings → Weather). */
+val DEFAULT_WEATHER_PLACE = WeatherPlace("New York, NY", 40.7143, -74.006, "10007")
 
 /** Icon names match the drawables wx_<name> and the web's weather icons. */
 enum class Sky(val label: String, val icon: String, val wet: Boolean = false) {

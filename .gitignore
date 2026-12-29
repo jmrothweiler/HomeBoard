@@ -9,3 +9,4 @@ captures/
 .DS_Store
 
 !signing/homeboard.jks
+signing/

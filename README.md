@@ -187,8 +187,9 @@ If reminders arrive late: Android Settings → Apps → HomeBoard → Battery �
 ## Building
 
 Every push to `main` builds a signed APK on GitHub Actions and publishes it as a release.
-The signing key is `signing/homeboard.jks`; its password is the repository secret `KEYSTORE_PASSWORD`.
-Keep a copy of that password somewhere safe — without it, future versions can't install over the current one.
+The signing key and its password are repository secrets, never files in the repository:
+`KEYSTORE_BASE64` (the key file, base64-encoded: `base64 -w0 homeboard.jks`) and `KEYSTORE_PASSWORD`.
+Keep a copy of the key file and its password somewhere safe — without them, future versions can't install over the current one.
 
 To build locally, open the project in Android Studio and press Run. `scripts/check-core.sh` runs the
 non-Android tests (iCalendar, CalDAV parsing, the shared house file and dose logic) with only a JDK.

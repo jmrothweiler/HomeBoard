@@ -7,8 +7,8 @@ import { addDays, dayName, type LocalDate } from './dates'
 /** Where the forecast is for. `query` is what was typed (a ZIP or town), `name` is what's shown. */
 export interface WeatherPlace { name: string; lat: number; lon: number; query: string | null }
 
-/** Starting place until someone picks another in Settings: ZIP 65806, Springfield, Missouri. */
-export const DEFAULT_WEATHER_PLACE: WeatherPlace = { name: "Springfield, MO", lat: 37.2153, lon: -93.2982, query: '65806' }
+/** Starting place until someone picks another in Settings (Settings → Weather). */
+export const DEFAULT_WEATHER_PLACE: WeatherPlace = { name: 'New York, NY', lat: 40.7143, lon: -74.006, query: '10007' }
 
 export interface Sky { label: string; icon: string; wet: boolean }
 const sky = (label: string, icon: string, wet = false): Sky => ({ label, icon, wet })
